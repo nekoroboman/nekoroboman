@@ -1,5 +1,7 @@
 # 年間スケジュール（ウェルビーラーニング研修・委員会）— セッションの引き継ぎ（2026-11-05）
 
+> **2026-11-17 追記: このメモは古くなりました。** 最新の引き継ぎ書は `nekoroboman/nekoroboapp` の `claude/annual-schedule` ブランチの `docs/modules/annual-schedule-handover.md` です（共有システムの親セッションの下へ移すため。直営研修 2027年の日程も入れた）。W22 は別のアプリ（加盟店の業務ダッシュボード）に使われたので、下の「W22」の案は使いません。
+
 前のセッション「[/年間スケジュール](https://claude.ai/code/session_01KjowbxL68RyHVzvaM3C9Dx)」から、ホーム「[管理側　画面　機能設計](https://claude.ai/code/session_017asJsXgGDLdV4cC2ZeJGjm)」のサブセッションへ引き継ぐためのメモです。
 新しいセッションでは、**管理側（本部）の画面と機能の設計**から始めます。
 
