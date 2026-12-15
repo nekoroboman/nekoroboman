@@ -84,7 +84,7 @@
   function saveSection(s, extra) {
     var body = {
       id: s.id, name: s.name, minutes: s.minutes, speaker: s.speaker,
-      note: s.note, sort_order: s.sort_order,
+      note: s.note, kind: s.kind || 'normal', sort_order: s.sort_order,
     };
     Object.keys(extra || {}).forEach(function (k) { body[k] = extra[k]; });
     return call('api_admin_asakai_section', body);
@@ -162,7 +162,7 @@
         class: 'btn primary', text: '＋ 式次第を足す',
         onclick: function () {
           after(call('api_admin_asakai_section', {
-            name: '新しい式次第', minutes: 0, speaker: '', note: '',
+            name: '新しい式次第', minutes: 0, speaker: '', note: '', kind: 'normal',
             sort_order: nextOrder(T.sections || []),
           }), '式次第を足しました');
         },
@@ -184,15 +184,24 @@
       s.minutes = parseInt(minIn.value, 10) || 0;
       quiet(saveSection(s));
     });
-    var spIn = el('input', { type: 'text', placeholder: '話す人', value: s.speaker || '' });
+    var spIn = el('input', { type: 'text', placeholder: '話す人（空でよい）', value: s.speaker || '' });
     spIn.addEventListener('input', function () {
       s.speaker = spIn.value;
       later('ss:' + s.id, 700, function () { quiet(saveSection(s)); });
     });
+    var kindSel = el('select', {}, [
+      el('option', { value: 'normal', text: 'ふつう' }),
+      el('option', { value: 'feedback', text: 'フィードバック欄を出す' }),
+    ]);
+    kindSel.value = s.kind || 'normal';
+    kindSel.addEventListener('change', function () {
+      s.kind = kindSel.value;
+      after(saveSection(s), '直しました');
+    });
 
     var node = el('div', { class: 'ak-k-sec' + (s.active ? '' : ' off') }, [
       el('div', { class: 'ak-k-row' }, [
-        nameIn, minIn, el('span', { class: 'ak-k-tag', text: '分' }), spIn,
+        nameIn, minIn, el('span', { class: 'ak-k-tag', text: '分' }), spIn, kindSel,
         el('div', { class: 'grow' }),
         el('div', { class: 'ak-k-ops' }, [
           el('button', { class: 'btn text sm', text: '↑', title: '上へ', onclick: function () { move(list, s, -1, saveSection); } }),

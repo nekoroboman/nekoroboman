@@ -52,6 +52,18 @@
     var j = new Date(t.getTime() + (t.getTimezoneOffset() + 540) * 60000);
     return pad(j.getHours()) + ':' + pad(j.getMinutes());
   }
+  function mmdd(d) {
+    var p = String(d || '').split('-');
+    return p.length === 3 ? (+p[1]) + '/' + (+p[2]) : '';
+  }
+  function dayLabel(d) { return d ? mmdd(d) + '（' + weekday(d) + '）' : ''; }
+  // 平日の朝にやるので、月曜の「前回」は金曜になる。日はデータから決める
+  function prevLabel() {
+    var pv = S.board && S.board.prev_d;
+    if (!pv) return '前回から動いた';
+    if (pv === shiftDay(S.d, -1)) return '昨日動いた';
+    return '前回 ' + dayLabel(pv) + ' から動いた';
+  }
   function errText(e) {
     return String((e && e.message) || e || 'エラーが起きました').replace(/^Error:\s*/, '');
   }
@@ -230,6 +242,59 @@
     }
   }
 
+  /* --- メンバーへのフィードバック（⑤のような「かたち = feedback」の式次第） --- */
+
+  function allFb() { return S.board.feedback || (S.board.feedback = []); }
+  function myFb(secId, toId) {
+    var me = meId(), list = allFb();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].section_id === secId && list[i].from_id === me && list[i].to_id === toId) return list[i];
+    }
+    var n = { section_id: secId, from_id: me, to_id: toId, body: '', updated_at: null };
+    list.push(n); return n;
+  }
+  function fbTo(secId, toId) {           // その人あてに、ほかの人が書いたもの
+    var me = meId();
+    return allFb().filter(function (f) {
+      return f.section_id === secId && f.to_id === toId && f.from_id !== me && (f.body || '') !== '';
+    });
+  }
+  function fbForMe(secId) {              // 自分あてに届いたもの
+    var me = meId();
+    return allFb().filter(function (f) {
+      return f.section_id === secId && f.to_id === me && (f.body || '') !== '';
+    });
+  }
+  function putFb(f) {
+    var list = allFb();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].section_id === f.section_id && list[i].from_id === f.from_id && list[i].to_id === f.to_id) {
+        list[i] = f; return;
+      }
+    }
+    list.push(f);
+  }
+  function dropFb(secId, fromId, toId) {
+    var list = allFb();
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (list[i].section_id === secId && list[i].from_id === fromId && list[i].to_id === toId) list.splice(i, 1);
+    }
+  }
+  function saveFb(secId, toId, body) {
+    var f = myFb(secId, toId);
+    if ((f.body || '') === body) return Promise.resolve();
+    f.body = body; f.updated_at = new Date().toISOString();
+    putFb(f);
+    return call('api_asakai_feedback', { d: S.d, section_id: secId, to_id: toId, body: body })
+      .then(function (r) { if (r && r.cleared) dropFb(secId, meId(), toId); })
+      .catch(function (e) { snack('保存できませんでした: ' + errText(e)); });
+  }
+
+  // 前回の「今日やる・詰まり」（週明けは金曜に言っていたこと）
+  function prevNotesOf(secId) {
+    return ((S.board && S.board.prev_notes) || []).filter(function (n) { return n.section_id === secId; });
+  }
+
   function memberName(id) {
     var ms = (S.board && S.board.members) || [];
     for (var i = 0; i < ms.length; i++) if (ms[i].id === id) return ms[i].name;
@@ -299,6 +364,21 @@
         yday: row.yday, today: row.today, block: row.block, updated_at: row.updated_at,
       });
       paintOtherNotes(key.section_id || '');
+    });
+
+    chan.on('postgres_changes', { event: '*', schema: 'public', table: 'asakai_feedback' }, function (m) {
+      var row = m['new'] && m['new'].section_id ? m['new'] : null;
+      var old = m.old || {};
+      var key = row || old;
+      if (key.d && String(key.d).slice(0, 10) !== S.d) return;
+      if ((key.from_id || '') === me) return;
+      if (m.eventType === 'DELETE' || !row) dropFb(old.section_id, old.from_id, old.to_id);
+      else putFb({
+        section_id: row.section_id, from_id: row.from_id, to_id: row.to_id,
+        body: row.body, updated_at: row.updated_at,
+      });
+      if ((key.to_id || '') === me) paintFbMine(key.section_id);
+      else paintFbTo(key.section_id, key.to_id);
     });
 
     // 式次第・項目そのものが変わったとき、その日の開始終了が変わったときは読み直す
@@ -395,7 +475,10 @@
     var carry = (b.carry || []).filter(function (c) { return itemById(c.item_id); });
     if (carry.length) {
       wrap.appendChild(el('div', { class: 'ak-carry' }, [
-        el('b', { text: '前回「要対応・保留」で残ったもの（' + carry.length + '件）' }),
+        el('b', {
+          text: '前回' + (b.carry_d ? ' ' + dayLabel(b.carry_d) + ' に' : '')
+            + '「要対応・保留」で残ったもの（' + carry.length + '件）',
+        }),
         el('ul', {}, carry.map(function (c) {
           var it = itemById(c.item_id);
           return el('li', {
@@ -440,15 +523,20 @@
     var isClosed = !!S.closed[s.id];
     var n = myNote(s.id);
 
-    var bodyNode = el('div', { class: 'ak-sec-body' }, [
+    // 上からメイン項目 → （⑤のようなところは）フィードバック → いちばん下に報告
+    var bodyNode = el('div', { class: 'ak-sec-body' });
+    groupsOf(s.id).forEach(function (g) { bodyNode.appendChild(groupNode(g)); });
+    if (s.kind === 'feedback') bodyNode.appendChild(feedbackNode(s));
+    bodyNode.appendChild(el('div', { class: 'ak-report' }, [
+      el('div', { class: 'ak-report-head', text: '報告' }),
+      prevNotesNode(s.id),
       el('div', { class: 'ak-note' }, [
-        noteField('昨日動いた', n.yday, s.id + ':yday', function (v) { saveNote(s.id, 'yday', v); }),
+        noteField(prevLabel(), n.yday, s.id + ':yday', function (v) { saveNote(s.id, 'yday', v); }),
         noteField('今日やる', n.today, s.id + ':today', function (v) { saveNote(s.id, 'today', v); }),
         noteField('詰まっている', n.block, s.id + ':block', function (v) { saveNote(s.id, 'block', v); }),
       ]),
       el('div', { class: 'ak-others-note', 'data-notes': s.id }),
-    ]);
-    groupsOf(s.id).forEach(function (g) { bodyNode.appendChild(groupNode(g)); });
+    ]));
 
     var sec = el('div', { class: 'ak-sec' + (isClosed ? ' closed' : ''), 'data-sec': s.id }, [
       el('div', {
@@ -492,6 +580,86 @@
     });
     ta.addEventListener('blur', function () { onSave(ta.value); });
     return el('label', {}, [document.createTextNode(label), ta]);
+  }
+
+  // 前回「今日やる」と書いたこと。週明けは金曜ぶんがここに出る
+  function prevNotesNode(secId) {
+    var list = prevNotesOf(secId);
+    if (!list.length) return null;
+    var box = el('div', { class: 'ak-prev' }, [
+      el('div', { class: 'ak-prev-head', text: '前回 ' + dayLabel(S.board.prev_d) + ' に書いたこと' }),
+    ]);
+    list.forEach(function (n) {
+      var parts = [];
+      if (n.today) parts.push('やる: ' + n.today);
+      if (n.block) parts.push('詰まり: ' + n.block);
+      box.appendChild(el('div', { class: 'ak-other' }, [
+        el('span', { class: 'ak-other-who', text: nameOrSomeone(n.member_id) }),
+        el('span', { class: 'ak-other-memo', text: parts.join('　／　') }),
+      ]));
+    });
+    return box;
+  }
+
+  /* --- メンバーへのフィードバックの欄 --- */
+
+  function feedbackNode(s) {
+    var me = meId();
+    var box = el('div', { class: 'ak-fb' }, [
+      el('div', { class: 'ak-fb-head', text: 'メンバーへのフィードバック' }),
+      el('div', { class: 'ak-fb-mine', 'data-fbme': s.id }),
+    ]);
+    (S.board.members || []).forEach(function (m) {
+      if (m.id === me) return;                       // 自分あては書かない
+      var cur = myFb(s.id, m.id);
+      var ta = el('textarea', { rows: '2', class: 'ak-memo text-kind', placeholder: '例：前回のここが良かった／ここは次こうする' });
+      ta.value = cur.body || '';
+      ta.addEventListener('focus', function () { trackEditing('fb:' + s.id + ':' + m.id); });
+      ta.addEventListener('blur', function () { trackEditing(''); saveFb(s.id, m.id, ta.value); });
+      ta.addEventListener('input', function () {
+        var v = ta.value;
+        saveSoon('fb:' + s.id + ':' + m.id, 700, function () { saveFb(s.id, m.id, v); });
+      });
+      box.appendChild(el('div', { class: 'ak-fb-row' }, [
+        el('div', { class: 'ak-fb-who', text: m.name + 'さんへ' }),
+        el('div', { class: 'grow' }, [
+          ta,
+          el('div', { class: 'ak-others', 'data-fbto': s.id + ':' + m.id }),
+        ]),
+      ]));
+    });
+    paintFbMine(s.id, box);
+    (S.board.members || []).forEach(function (m) { if (m.id !== me) paintFbTo(s.id, m.id, box); });
+    return box;
+  }
+
+  function paintFbMine(secId, scope) {
+    var box = (scope || root).querySelector('[data-fbme="' + secId + '"]');
+    if (!box) return;
+    clear(box);
+    var list = fbForMe(secId);
+    if (!list.length) return;
+    box.appendChild(el('div', { class: 'ak-fb-mine-head', text: 'あなたへ' }));
+    list.forEach(function (f) {
+      box.appendChild(el('div', { class: 'ak-other' }, [
+        el('span', { class: 'ak-other-who', text: nameOrSomeone(f.from_id) }),
+        el('span', { class: 'ak-other-memo', text: f.body }),
+        el('span', { class: 'ak-other-time', text: hhmm(f.updated_at) }),
+      ]));
+    });
+  }
+
+  function paintFbTo(secId, toId, scope) {
+    var box = (scope || root).querySelector('[data-fbto="' + secId + ':' + toId + '"]');
+    if (!box) return;
+    clear(box);
+    fbTo(secId, toId).forEach(function (f) {
+      box.appendChild(el('div', { class: 'ak-other' }, [
+        el('span', { class: 'ak-other-who', text: nameOrSomeone(f.from_id) }),
+        el('span', { class: 'ak-other-memo', text: f.body }),
+        el('span', { class: 'ak-other-time', text: hhmm(f.updated_at) }),
+      ]));
+    });
   }
 
   /* --- メイン項目 --- */
@@ -619,7 +787,7 @@
     clear(box);
     otherNotes(secId).forEach(function (n) {
       var parts = [];
-      if (n.yday) parts.push('昨日: ' + n.yday);
+      if (n.yday) parts.push('前回から: ' + n.yday);
       if (n.today) parts.push('今日: ' + n.today);
       if (n.block) parts.push('詰まり: ' + n.block);
       box.appendChild(el('div', { class: 'ak-other' }, [
