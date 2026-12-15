@@ -110,3 +110,68 @@
   .ak-caret { margin-left: 0; }
   .ak-sec-name { font-size: 15px; }
 }
+
+/* ===== メイン項目（式次第とサブ項目のあいだ） ===== */
+.ak-grp { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px;
+  display: flex; flex-direction: column; gap: 10px; }
+.ak-grp-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ak-grp-name { font-size: 14px; font-weight: 700; color: var(--text); }
+.ak-grp-name::before { content: ""; display: inline-block; width: 4px; height: 13px; border-radius: 2px;
+  background: var(--primary); margin-right: 7px; vertical-align: -1px; }
+.ak-grp-note { font-size: 12px; color: var(--muted); }
+.ak-pill.sm { height: 24px; padding: 0 10px; font-size: 11px; margin-left: auto; }
+.ak-empty { font-size: 12px; color: var(--muted); }
+
+/* サブ項目を、全員ぶんをまとめた状態で色づけする */
+.ak-item.agg-ng   { border-left: 3px solid var(--red);    padding-left: 9px; }
+.ak-item.agg-hold { border-left: 3px solid var(--orange); padding-left: 9px; }
+
+/* ===== ほかの人が書いたもの（上書きせずに並べる） ===== */
+.ak-others, .ak-others-note { display: flex; flex-direction: column; gap: 3px; }
+.ak-others:empty, .ak-others-note:empty { display: none; }
+.ak-others-note { background: var(--surface2); border-radius: 10px; padding: 8px 10px; }
+.ak-other { display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.7;
+  color: var(--text2); flex-wrap: wrap; }
+.ak-other-who { font-weight: 700; color: var(--text); flex: none; }
+.ak-other-who::after { content: "さん"; font-weight: 400; color: var(--muted); }
+.ak-other-st { flex: none; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px;
+  background: var(--surface2); color: var(--text2); }
+.ak-other-st.s-ok   { background: var(--green-soft);  color: var(--green); }
+.ak-other-st.s-ng   { background: var(--red-soft);    color: var(--red); }
+.ak-other-st.s-hold { background: var(--orange-soft); color: var(--orange); }
+.ak-other-memo { flex: 1 1 200px; min-width: 0; word-break: break-word; }
+.ak-other-time { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* ===== 項目を直す画面 ===== */
+.ak-kanri { max-width: 980px; margin: 0 auto; padding: 14px 14px 60px;
+  display: flex; flex-direction: column; gap: 14px; }
+.ak-k-sec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 12px; }
+.ak-k-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ak-k-row > .grow { min-width: 0; }
+.ak-k-head { font-size: 16px; font-weight: 700; }
+.ak-k-grp { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 8px; }
+.ak-k-item { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.ak-k-item:first-of-type { border-top: 0; padding-top: 0; }
+.ak-kanri input[type="text"], .ak-kanri input[type="number"], .ak-kanri textarea, .ak-kanri select {
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text);
+  padding: 7px 10px; outline: 0; font: inherit; }
+.ak-kanri input:focus, .ak-kanri textarea:focus, .ak-kanri select:focus { border-color: var(--primary); }
+.ak-kanri .w-label { flex: 1 1 260px; min-width: 0; }
+.ak-kanri .w-min { width: 76px; }
+.ak-kanri .off { opacity: .5; }
+.ak-k-tag { font-size: 11px; color: var(--muted); }
+.ak-k-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); white-space: nowrap; }
+.ak-k-note { font-size: 12px; color: var(--muted); line-height: 1.8; }
+
+@media (max-width: 700px) {
+  .ak-grp { padding: 10px 10px 12px; }
+  .ak-pill.sm { margin-left: 0; }
+  .ak-other { gap: 6px; }
+  .ak-kanri .w-label { flex: 1 1 100%; }
+}
+
+/* 直す画面：上へ・下へ・しまう は、折り返さず右にまとめる */
+.ak-k-ops { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.ak-k-ops .btn.sm { min-width: 32px; }
