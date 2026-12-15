@@ -93,7 +93,7 @@
     here: [],            // いま開いている人
     conn: 'つなぎ中',
     busy: {},            // 保存中の印
-    timer: null,         // { sec: 式次第id, until: 時刻 }
+    timer: null,         // { secId, name, minutes, endAt, paused, leftMs, beeped }
   };
   var chan = null, tick = null;
 
@@ -462,6 +462,9 @@
         S.d !== todayJst() ? el('button', { class: 'btn text sm', text: '今日へ', onclick: function () { go(todayJst()); } }) : null,
         donePill,
         b.day && b.day.status === 'done' ? el('span', { class: 'ak-pill ok', text: '終わりました ' + hhmm(b.day.ended_at) }) : null,
+        el('a', { class: 'btn text sm', href: 'asakai-mihon.html', title: '架空の中身で、ほかの人が書いたときの出かたを見る', text: '見本' }),
+        b.me && b.me.is_admin
+          ? el('a', { class: 'btn outline sm', href: 'asakai-kanri.html', text: '項目を直す' }) : null,
         connPill,
         who,
       ]),
@@ -499,11 +502,20 @@
     // 下の帯：タイマーと「終わる」
     var timerLabel = el('span', { class: 'ak-timer', text: '--:--' });
     var timerName = el('span', { class: 'muted', text: 'タイマーなし' });
+    var pauseBtn = el('button', {
+      class: 'btn text sm', text: '一時停止',
+      onclick: function () { if (S.timer && S.timer.paused) resumeTimer(); else pauseTimer(); },
+    });
+    var stopBtn = el('button', { class: 'btn text sm', text: '止める', onclick: stopTimer });
+    var timerCtl = el('span', { class: 'ak-timer-ctl' }, [pauseBtn, stopBtn]);
+    var nextBtn = el('button', { class: 'btn outline sm', text: '次の項目へ', onclick: nextTimer });
+    var elapsed = el('span', { class: 'ak-elapsed muted' });
     var foot = el('div', { class: 'ak-foot' }, [
-      timerLabel, timerName,
-      el('button', { class: 'btn text sm', text: '止める', onclick: function () { S.timer = null; paintTimer(); } }),
+      timerLabel, timerName, timerCtl, nextBtn,
       el('div', { class: 'grow' }),
-      b.me && b.me.is_admin ? el('a', { class: 'btn text sm', href: 'asakai-kanri.html', text: '項目を直す' }) : null,
+      elapsed,
+      (b.day && b.day.started_at) || (b.day && b.day.status === 'done') ? null
+        : el('button', { class: 'btn outline sm', text: '朝会を始める', onclick: function () { setDay('open'); } }),
       el('a', { class: 'btn text sm', href: 'index.html', text: '本部タスク' }),
       b.day && b.day.status === 'done'
         ? el('button', { class: 'btn outline sm', text: 'もう一度開く', onclick: function () { setDay('open'); } })
@@ -513,8 +525,12 @@
     root.appendChild(el('div', { class: 'ak' }, [top, body, foot]));
 
     // 画面の部品を覚えておいて、あとは部分だけ塗り替える
-    S.nodes = { bar: bar, who: who, conn: connPill, done: donePill, timerLabel: timerLabel, timerName: timerName };
-    paintWho(); paintConn(); paintCounts(); paintTimer(); paintEditing();
+    S.nodes = {
+      bar: bar, who: who, conn: connPill, done: donePill,
+      timerLabel: timerLabel, timerName: timerName, timerCtl: timerCtl,
+      pause: pauseBtn, next: nextBtn, elapsed: elapsed,
+    };
+    paintWho(); paintConn(); paintCounts(); paintTimer(); paintElapsed(); paintSecTimers(); paintEditing();
   }
 
   /* --- 式次第（①〜⑤） --- */
@@ -555,11 +571,11 @@
         ]),
         el('span', { class: 'ak-pill', 'data-seccount': s.id }),
         s.minutes ? el('button', {
-          class: 'btn outline sm', 'data-timer': '1', text: s.minutes + '分はかる',
+          class: 'btn outline sm', 'data-timer': '1',
+          text: (S.timer && S.timer.secId === s.id) ? '止める' : (s.minutes + '分はかる'),
           onclick: function (ev) {
             ev.stopPropagation();
-            S.timer = { sec: s.id, name: s.name, until: Date.now() + s.minutes * 60000 };
-            paintTimer();
+            if (S.timer && S.timer.secId === s.id) stopTimer(); else startTimer(s);
           },
         }) : null,
         el('span', { class: 'ak-caret', text: isClosed ? '▾ ひらく' : '▴ とじる' }),
@@ -852,19 +868,126 @@
     });
   }
 
+  /* --- タイマー --- */
+
+  function timedSections() {
+    return ((S.board && S.board.sections) || []).filter(function (s) { return s.minutes > 0; });
+  }
+  function totalMinutes() {
+    var n = 0;
+    timedSections().forEach(function (s) { n += s.minutes; });
+    return n;
+  }
+  function startTimer(s) {
+    S.timer = {
+      secId: s.id, name: s.name, minutes: s.minutes,
+      endAt: Date.now() + s.minutes * 60000, paused: false, leftMs: 0, beeped: false,
+    };
+    paintTimer(); paintSecTimers();
+  }
+  function pauseTimer() {
+    if (!S.timer || S.timer.paused) return;
+    S.timer.leftMs = S.timer.endAt - Date.now();
+    S.timer.paused = true;
+    paintTimer();
+  }
+  function resumeTimer() {
+    if (!S.timer || !S.timer.paused) return;
+    S.timer.endAt = Date.now() + S.timer.leftMs;
+    S.timer.paused = false;
+    paintTimer();
+  }
+  function stopTimer() {
+    S.timer = null;
+    paintTimer(); paintSecTimers();
+  }
+  // 次の式次第へ。いまのを止めて、次のを始めてそこまで動かす
+  function nextTimer() {
+    var list = timedSections();
+    if (!list.length) { snack('分数の入っている項目がありません'); return; }
+    var i = -1;
+    if (S.timer) {
+      for (var k = 0; k < list.length; k++) if (list[k].id === S.timer.secId) i = k;
+    }
+    var nx = list[(i + 1) % list.length];
+    startTimer(nx);
+    S.closed[nx.id] = false;
+    var node = root.querySelector('[data-sec="' + nx.id + '"]');
+    if (node) {
+      node.classList.remove('closed');
+      var c = node.querySelector('.ak-caret');
+      if (c) c.textContent = '▴ とじる';
+      node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+  // 時間がきたら一度だけ鳴らす（ファイルを置かずにブラウザで音を作る）
+  function beep() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      var ctx = new Ctx();
+      [0, 260].forEach(function (delay) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = 880;
+        g.gain.value = 0.12;
+        o.connect(g); g.connect(ctx.destination);
+        var t0 = ctx.currentTime + delay / 1000;
+        o.start(t0); o.stop(t0 + 0.18);
+      });
+      setTimeout(function () { try { ctx.close(); } catch (e) { /* 閉じられないことがある */ } }, 1200);
+    } catch (e) { /* 音が出せない端末では黙って続ける */ }
+  }
+
   function paintTimer() {
     if (!S.nodes) return;
+    var n = S.nodes;
     if (!S.timer) {
-      S.nodes.timerLabel.textContent = '--:--';
-      S.nodes.timerLabel.classList.remove('over');
-      S.nodes.timerName.textContent = 'タイマーなし';
+      n.timerLabel.textContent = '--:--';
+      n.timerLabel.className = 'ak-timer';
+      n.timerName.textContent = 'タイマーなし';
+      n.timerCtl.style.display = 'none';
+      n.next.textContent = '最初の項目をはかる';
       return;
     }
-    var left = Math.round((S.timer.until - Date.now()) / 1000);
-    var over = left < 0; var a = Math.abs(left);
-    S.nodes.timerLabel.textContent = (over ? '+' : '') + pad(Math.floor(a / 60)) + ':' + pad(a % 60);
-    S.nodes.timerLabel.classList.toggle('over', over);
-    S.nodes.timerName.textContent = S.timer.name;
+    n.timerCtl.style.display = '';
+    n.next.textContent = '次の項目へ';
+    var leftMs = S.timer.paused ? S.timer.leftMs : (S.timer.endAt - Date.now());
+    var left = Math.round(leftMs / 1000);
+    var over = left < 0, a = Math.abs(left);
+    n.timerLabel.textContent = (over ? '+' : '') + pad(Math.floor(a / 60)) + ':' + pad(a % 60);
+    n.timerLabel.className = 'ak-timer' + (over ? ' over' : '') + (S.timer.paused ? ' paused' : '');
+    n.timerName.textContent = S.timer.name + (S.timer.paused ? '（止めています）' : '');
+    n.pause.textContent = S.timer.paused ? '再開' : '一時停止';
+    if (over && !S.timer.beeped && !S.timer.paused) {
+      S.timer.beeped = true;
+      beep();
+      snack(S.timer.name + ' の ' + S.timer.minutes + '分がたちました');
+    }
+  }
+
+  // 式次第の見出しのボタンと、いまはかっている項目の色
+  function paintSecTimers() {
+    ((S.board && S.board.sections) || []).forEach(function (s) {
+      var node = root.querySelector('[data-sec="' + s.id + '"]');
+      if (!node) return;
+      node.classList.toggle('timing', !!(S.timer && S.timer.secId === s.id));
+      var btn = node.querySelector('[data-timer]');
+      if (btn) btn.textContent = (S.timer && S.timer.secId === s.id) ? '止める' : (s.minutes + '分はかる');
+    });
+  }
+
+  // 朝会を始めてからの経過
+  function paintElapsed() {
+    if (!S.nodes || !S.board) return;
+    var day = S.board.day || {};
+    var total = totalMinutes();
+    if (!day.started_at) {
+      S.nodes.elapsed.textContent = total ? '全体 ' + total + '分' : '';
+      return;
+    }
+    var sec = Math.max(0, Math.round((Date.now() - new Date(day.started_at).getTime()) / 1000));
+    S.nodes.elapsed.textContent = '開始から ' + pad(Math.floor(sec / 60)) + ':' + pad(sec % 60)
+      + (total ? '　/　全体 ' + total + '分' : '');
   }
 
   /* ---------------- 動き ---------------- */
@@ -896,7 +1019,7 @@
     load().then(function () {
       connect();
       clearInterval(tick);
-      tick = setInterval(function () { if (S.timer) paintTimer(); }, 1000);
+      tick = setInterval(function () { paintTimer(); paintElapsed(); }, 1000);
       // 入力の数は、押した・打ったあとに出し直す
       paintCounts();
       document.addEventListener('click', function () { setTimeout(paintCounts, 50); });

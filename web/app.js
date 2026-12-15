@@ -986,6 +986,7 @@
       </button>
       <button class=${'icon-btn side-toggle' + (S.side ? ' on' : '')} aria-label="今日のタスク" aria-pressed=${!!S.side}
         title=${S.side ? '右の「今日のタスク」をしまう' : '右に「今日のタスク」を出す'} onClick=${toggleSide}><${Icon} n="dock_right" /></button>
+      <button class="icon-btn" aria-label="朝会" title="朝会（毎朝の進捗確認）" onClick=${() => { location.href = 'asakai.html'; }}><${Icon} n="today" /></button>
       <button class="icon-btn" aria-label="設定" onClick=${() => update(s => { s.dialog = { type: 'settings', tab: 'display' }; })}><${Icon} n="settings" /></button>
     </header>`;
   }
@@ -1011,6 +1012,9 @@
       ${item('star', 'スター付き', { type: 'starred' })}
       ${item('person', '自分の担当', { type: 'mine' }, mine, false, fresh)}
       ${item('dashboard', '進捗ボード', { type: 'progress' }, st.b.overdue.length, true)}
+      <button class="nav-item" title="朝会（毎朝の進捗確認）" onClick=${() => { location.href = 'asakai.html'; }}>
+        <${Icon} n="today" /><span class="label">朝会</span>
+      </button>
       <div class="nav-sep"></div>
       <button class=${'nav-head' + (S.navListsOpen ? '' : ' closed')} onClick=${() => update(s => { s.navListsOpen = !s.navListsOpen; })}>
         <span class="grow" style="text-align:left">リスト</span><${Icon} n="expand_more" />
