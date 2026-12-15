@@ -1,0 +1,112 @@
+/* ===== 朝会（毎朝の進捗確認） ===== */
+/* 色・ボタン・土台は styles.css のものを使う。ここはこの画面だけの見た目 */
+
+.ak { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+
+/* --- 上の帯 --- */
+.ak-top { flex: none; background: var(--surface); border-bottom: 1px solid var(--line); }
+.ak-top-row { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; }
+.ak-title { font-size: 20px; font-weight: 700; display: flex; align-items: baseline; gap: 10px; }
+.ak-title small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.ak-date { display: flex; align-items: center; gap: 2px; }
+.ak-date input { height: 36px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 0 12px; }
+.ak-nav { width: 32px; height: 32px; border-radius: 50%; color: var(--text2); font-size: 18px; line-height: 1; }
+.ak-nav:hover { background: var(--hover); }
+
+.ak-pill { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px; background: var(--surface2); color: var(--text2); }
+.ak-pill.ok   { background: var(--green-soft);  color: var(--green); }
+.ak-pill.warn { background: var(--orange-soft); color: var(--orange); }
+.ak-pill.bad  { background: var(--red-soft);    color: var(--red); }
+
+/* 進み具合の棒 */
+.ak-bar { height: 6px; background: var(--surface2); }
+.ak-bar > i { display: block; height: 100%; background: var(--primary); width: 0; transition: width .25s; }
+
+/* いま見ている人 */
+.ak-who { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.ak-av { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #fff; background: var(--muted); flex: none; }
+.ak-av.me { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* --- 中身 --- */
+.ak-body { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.ak-wrap { width: 100%; max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+.ak-carry { background: var(--orange-soft); color: var(--orange); border-radius: 12px; padding: 12px 14px; line-height: 1.8; }
+.ak-carry b { display: block; margin-bottom: 4px; }
+.ak-carry ul { margin: 0; padding-left: 20px; }
+
+.ak-sec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.ak-sec-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; }
+.ak-sec-head:hover { background: var(--hover); }
+.ak-sec-name { font-size: 16px; font-weight: 700; }
+.ak-sec-meta { font-size: 12px; color: var(--muted); }
+.ak-sec-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+.ak-sec.closed .ak-sec-body { display: none; }
+.ak-caret { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+.ak-note { background: var(--surface2); border-radius: 10px; padding: 10px; display: grid; gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ak-note label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text2); font-weight: 600; }
+.ak-note textarea { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 8px;
+  min-height: 56px; resize: vertical; outline: 0; font-weight: 400; }
+.ak-note textarea:focus { border-color: var(--primary); }
+
+.ak-item { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ak-item:first-of-type { border-top: 0; padding-top: 0; }
+.ak-item-head { display: flex; align-items: flex-start; gap: 8px; }
+.ak-item-label { font-weight: 600; line-height: 1.6; }
+.ak-item.alert .ak-item-label::before { content: "🔴 "; }
+.ak-item-hint { font-size: 12px; color: var(--muted); line-height: 1.7; }
+.ak-item-foot { font-size: 11px; color: var(--muted); min-height: 15px; }
+
+.ak-states { display: flex; gap: 4px; flex: none; }
+.ak-st { height: 30px; min-width: 44px; padding: 0 10px; border-radius: 15px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--line); color: var(--text2); background: var(--surface); }
+.ak-st:hover { background: var(--hover); }
+.ak-st[aria-pressed="true"] { border-color: transparent; }
+.ak-st.s-todo[aria-pressed="true"] { background: var(--surface2); color: var(--text); }
+.ak-st.s-ok[aria-pressed="true"]   { background: var(--green);  color: var(--surface); }
+.ak-st.s-ng[aria-pressed="true"]   { background: var(--red);    color: var(--surface); }
+.ak-st.s-hold[aria-pressed="true"] { background: var(--orange); color: var(--surface); }
+
+.ak-memo { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  padding: 7px 10px; outline: 0; }
+.ak-memo:focus { border-color: var(--primary); }
+.ak-memo.text-kind { min-height: 54px; resize: vertical; }
+
+/* 誰かが入力中 */
+.ak-editing { font-size: 11px; font-weight: 600; color: var(--primary); }
+
+/* --- 下の帯 --- */
+.ak-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  background: var(--surface); border-top: 1px solid var(--line); flex-wrap: wrap; }
+.ak-timer { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 700; }
+.ak-timer.over { color: var(--red); }
+
+/* --- ログイン --- */
+.ak-login { height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.ak-login form { width: 100%; max-width: 360px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.ak-login h1 { margin: 0 0 4px; font-size: 20px; }
+.ak-login input { height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; outline: 0; }
+.ak-login input:focus { border-color: var(--primary); }
+.ak-err { color: var(--red); font-size: 13px; line-height: 1.7; }
+
+/* --- 知らせ --- */
+.ak-snack { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50;
+  background: var(--snack); color: var(--on-snack); padding: 12px 18px; border-radius: 8px; box-shadow: var(--shadow2); }
+
+@media (max-width: 700px) {
+  .ak-note { grid-template-columns: 1fr; }
+  .ak-item-head { flex-direction: column; align-items: stretch; }
+  .ak-states { justify-content: space-between; }
+  .ak-st { flex: 1; }
+  .ak-title { font-size: 17px; }
+  /* 項目の見出しは、せまい画面では縦に積む */
+  .ak-sec-head { flex-wrap: wrap; row-gap: 8px; }
+  .ak-sec-head > div:first-child { flex: 1 0 100%; }
+  .ak-caret { margin-left: 0; }
+  .ak-sec-name { font-size: 15px; }
+}
