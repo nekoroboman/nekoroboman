@@ -387,7 +387,7 @@
     ]);
   }
 
-  /* ---------------- 起動 ---------------- */
+  /* ---------------- ログイン・起動 ---------------- */
 
   function boot(err) {
     clear(root);
@@ -398,16 +398,46 @@
     ]));
   }
 
-  sb.auth.getSession().then(function (r) {
-    if (!(r.data && r.data.session)) {
-      boot('ログインしていません。朝会の画面からログインしてください。');
-      return;
-    }
+  // この画面でもそのままログインできるようにする（朝会の画面に行かなくてよい）
+  function showLogin(msg) {
+    clear(root);
+    var email = el('input', { type: 'email', placeholder: 'メールアドレス', autocomplete: 'username', required: 'required' });
+    var pass = el('input', { type: 'password', placeholder: 'パスワード', autocomplete: 'current-password', required: 'required' });
+    var err = el('div', { class: 'ak-err', text: msg || '' });
+    var btn = el('button', { class: 'btn primary', type: 'submit', text: 'ログイン' });
+    var form = el('form', {
+      onsubmit: function (ev) {
+        ev.preventDefault();
+        btn.disabled = true; err.textContent = '';
+        sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value }).then(function (r) {
+          btn.disabled = false;
+          if (r.error) { err.textContent = /invalid/i.test(r.error.message) ? 'メールアドレスかパスワードが違います' : r.error.message; return; }
+          enter();
+        });
+      },
+    }, [
+      el('h1', { text: '朝会の項目を直す' }),
+      el('div', { class: 'muted', text: '本部タスクと同じアカウントでログインします' }),
+      email, pass, err, btn,
+      el('a', { class: 'btn text', href: 'asakai.html', text: '朝会へ' }),
+    ]);
+    root.appendChild(el('div', { class: 'ak-login' }, [form]));
+  }
+
+  function enter() {
     boot();
     load().catch(function (e) {
       var m = errText(e);
-      if (/管理者|admin|権限/i.test(m)) boot('この画面は管理者だけが使えます。');
+      if (/もう一度ログイン/.test(m)) showLogin('前のログインから時間がたちました。もう一度ログインしてください。');
+      else if (/管理者|admin|権限/i.test(m)) boot('この画面は管理者だけが使えます。');
       else boot('ひらけませんでした: ' + m);
     });
+  }
+
+  sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') showLogin(); });
+
+  sb.auth.getSession().then(function (r) {
+    if (r.data && r.data.session) enter();
+    else showLogin();
   });
 })();
