@@ -97,7 +97,7 @@
   function saveItem(i, extra) {
     var body = {
       id: i.id, group_id: i.group_id, label: i.label, hint: i.hint,
-      kind: i.kind, alert: i.alert, sort_order: i.sort_order,
+      kind: i.kind, cols: i.cols || '', alert: i.alert, sort_order: i.sort_order,
     };
     Object.keys(extra || {}).forEach(function (k) { body[k] = extra[k]; });
     return call('api_admin_asakai_item', body);
@@ -295,7 +295,7 @@
         class: 'btn text sm', text: '＋ サブ項目を足す',
         onclick: function () {
           after(call('api_admin_asakai_item', {
-            group_id: g.id, label: '新しいサブ項目', hint: '', kind: 'check', alert: false,
+            group_id: g.id, label: '新しいサブ項目', hint: '', kind: 'check', cols: '', alert: false,
             sort_order: nextOrder((T.items || []).filter(function (x) { return x.group_id === g.id; })),
           }), 'サブ項目を足しました');
         },
@@ -325,15 +325,30 @@
       later('ih:' + i.id, 700, function () { quiet(saveItem(i)); });
     });
 
+    var colsIn = el('input', {
+      type: 'text', class: 'w-label',
+      placeholder: '表の列の名前をカンマで区切る／例：法人,広告名,オン／オフ',
+      value: i.cols || '',
+    });
+    colsIn.addEventListener('input', function () {
+      i.cols = colsIn.value;
+      later('ic:' + i.id, 700, function () { quiet(saveItem(i)); });
+    });
+    function showCols() { colsIn.style.display = (i.kind === 'table') ? '' : 'none'; }
+
     var kindSel = el('select', {}, [
       el('option', { value: 'check', text: '未／OK／要対応／保留' }),
       el('option', { value: 'text', text: '数字や中身を書く' }),
+      el('option', { value: 'table', text: '表（行を足せる）' }),
+      el('option', { value: 'store', text: '店を選ぶ（加盟店・直営から）' }),
     ]);
     kindSel.value = i.kind || 'check';
     kindSel.addEventListener('change', function () {
       i.kind = kindSel.value;
+      showCols();
       quiet(saveItem(i));
     });
+    showCols();
 
     var alertBox = el('input', { type: 'checkbox' });
     alertBox.checked = !!i.alert;
@@ -384,6 +399,7 @@
         ]),
       ]),
       el('div', { class: 'ak-k-row' }, [hintIn, grpSel]),
+      el('div', { class: 'ak-k-row' }, [colsIn]),
     ]);
   }
 

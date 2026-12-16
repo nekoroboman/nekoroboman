@@ -28,27 +28,44 @@
     { id: 's1', name: '① 指定申請の進捗管理', minutes: 2, speaker: 'たろう・じろう', note: '', kind: 'normal', sort_order: 1, active: true },
     { id: 's2', name: '② 請求・入金・加盟状況の確認', minutes: 4, speaker: 'たろう', note: '加盟状況 → 請求 → 入金 の順', kind: 'normal', sort_order: 2, active: true },
     { id: 's3', name: '③ 採用・広告 運用状況の確認', minutes: 2, speaker: '', note: '', kind: 'normal', sort_order: 3, active: true },
-    { id: 's5', name: '⑤ 黒川FB時間', minutes: 5, speaker: '', note: '', kind: 'feedback', sort_order: 5, active: true }
+    { id: 's5', name: '⑤ 管理者フィードバック', minutes: 5, speaker: '管理者', note: '', kind: 'feedback', sort_order: 5, active: true }
   ];
   var groups = [
     { id: 'g101', section_id: 's1', name: '新規指定', note: '', sort_order: 1, active: true },
     { id: 'g102', section_id: 's1', name: '変更届', note: '', sort_order: 2, active: true },
+    { id: 'g199', section_id: 's1', name: 'その他', note: '', sort_order: 99, active: true },
     { id: 'g201', section_id: 's2', name: '加盟状況', note: '請求の計算の土台。ここが空だと金額がずれる', sort_order: 1, active: true },
     { id: 'g202', section_id: 's2', name: '請求', note: '', sort_order: 2, active: true },
     { id: 'g203', section_id: 's2', name: '入金', note: '', sort_order: 3, active: true },
     { id: 'g301', section_id: 's3', name: '配信と予算', note: '', sort_order: 1, active: true },
+    { id: 'g399', section_id: 's3', name: 'その他', note: '', sort_order: 99, active: true },
     { id: 'g501', section_id: 's5', name: '判断を返す', note: '', sort_order: 1, active: true }
   ];
   var items = [
-    { id: 'i101', group_id: 'g101', label: '新店が、それぞれどの段階か', hint: '例：書類づくり → 事前協議 → 提出 → 補正 → 指定', kind: 'check', alert: false, sort_order: 1, active: true, used: 4 },
-    { id: 'i102', group_id: 'g101', label: '今週に役所の締め日があるか', hint: '締め日を過ぎると指定が1か月ずれる', kind: 'check', alert: true, sort_order: 2, active: true, used: 2 },
-    { id: 'i104', group_id: 'g102', label: '変更届の期限が「要設定」のまま残っていないか', hint: '例：サービス提供責任者の変更／運営規程の変更', kind: 'check', alert: false, sort_order: 1, active: true, used: 0 },
-    { id: 'i201', group_id: 'g201', label: '契約種別が入っているか（通常／ライセンス）', hint: '空のままだと、店が見つからないときに「通常」で計算される', kind: 'check', alert: true, sort_order: 1, active: true, used: 9 },
-    { id: 'i213', group_id: 'g202', label: '未請求（ロイヤリティ以外の請求もれ）が無いか', hint: '例：スポットで対応した費用／立て替えたもの', kind: 'check', alert: false, sort_order: 3, active: true, used: 1 },
-    { id: 'i214', group_id: 'g202', label: '取りこぼし（前月までの請求し忘れ）が無いか', hint: '例：請求書を作ったが送っていない／計上し忘れ／金額が違っていた', kind: 'check', alert: true, sort_order: 4, active: true, used: 0 },
-    { id: 'i221', group_id: 'g203', label: '未入金があるか', hint: 'あれば ChatWork で案内する（誰に・いつまでに）', kind: 'check', alert: true, sort_order: 1, active: true, used: 3 },
-    { id: 'i301', group_id: 'g301', label: '消化金額と残予算', hint: '媒体ごとに見る', kind: 'text', alert: false, sort_order: 1, active: true, used: 5 },
-    { id: 'i501', group_id: 'g501', label: '①〜④で出た「詰まり」に判断を返す', hint: 'ここで出た決定は、その場でタスク台帳に入れる', kind: 'check', alert: false, sort_order: 1, active: true, used: 6 }
+    { id: 'i101', group_id: 'g101', label: '新店が、それぞれどの段階か', hint: '例：店を選ぶと、入っていれば提出の期限・提出した日・指定日が出る。出ていなければ下に手で書く', kind: 'store', cols: '', alert: false, sort_order: 1, active: true, used: 4 },
+    { id: 'i106', group_id: 'g101', label: 'アクションプランが全項目書けているか', hint: '例：提出日の3日前に完成させる。その日から逆算して、何日前に誰へ声をかけるかまで書く', kind: 'table', cols: 'いつ,誰に,何を', alert: true, sort_order: 2, active: true, used: 0 },
+    { id: 'i102', group_id: 'g101', label: '今週中に役所の指定日があるか', hint: '例：指定申請の担当が確認する。法人と店を選び、何月までにを日付で入れる', kind: 'store', cols: '', alert: true, sort_order: 3, active: true, used: 2 },
+    { id: 'i104', group_id: 'g102', label: '変更届の期限が「要設定」のまま残っていないか', hint: '例：サービス提供責任者の変更／運営規程の変更', kind: 'check', cols: '', alert: false, sort_order: 1, active: true, used: 0 },
+    { id: 'i107', group_id: 'g102', label: '直営店の変更届が今どうなっているか', hint: '例：代行するぶんも直営のぶんも、ここに店を選んで手で書く', kind: 'store', cols: '', alert: false, sort_order: 2, active: true, used: 0 },
+    { id: 'i199', group_id: 'g199', label: 'その他 確認事項', hint: '例：この項目に入らない気づき・相談', kind: 'text', cols: '', alert: false, sort_order: 1, active: true, used: 0 },
+    { id: 'i206', group_id: 'g201', label: '加盟の状況（法人 × 何加盟 × 状態）', hint: '例：状態は「予定」「確定」「そうじゃない」から選ぶ。確定しているものは契約日を入れる', kind: 'table', cols: '法人,加盟数,状態,契約日', alert: true, sort_order: 1, active: true, used: 0 },
+    { id: 'i201', group_id: 'g201', label: '契約種別が入っているか（通常／ライセンス）', hint: '空のままだと、店が見つからないときに「通常」で計算される', kind: 'check', cols: '', alert: true, sort_order: 3, active: true, used: 9 },
+    { id: 'i213', group_id: 'g202', label: '未請求（依頼が来ていて、請求書がまだ作れていないもの）', hint: '例：10時のチャット確認が終わってから書いて、タスクを確定させる', kind: 'table', cols: '区分,相手,中身,金額', alert: true, sort_order: 3, active: true, used: 1 },
+    { id: 'i221', group_id: 'g203', label: '未入金の一覧（区分ごと）', hint: '例：区分はロイヤリティ・備品／Web広告／加盟金／その他', kind: 'table', cols: '区分,相手,金額,期日', alert: true, sort_order: 1, active: true, used: 3 },
+    { id: 'i222', group_id: 'g203', label: '未入金を確認したか', hint: '例：銀行によって入金が見えるタイミングが違うので、「ステータスが最新か」では見ない', kind: 'check', cols: '', alert: true, sort_order: 2, active: true, used: 0 },
+    { id: 'i307', group_id: 'g301', label: '法人 × 広告名 の オン／オフ', hint: '例：いま運用している法人と、その法人が出している広告を全部出す', kind: 'table', cols: '法人,広告名,オン／オフ', alert: true, sort_order: 1, active: true, used: 0 },
+    { id: 'i301', group_id: 'g301', label: '消化金額と残予算', hint: '媒体ごとに見る', kind: 'text', cols: '', alert: false, sort_order: 2, active: true, used: 5 },
+    { id: 'i399', group_id: 'g399', label: 'その他 確認事項', hint: '例：この項目に入らない気づき・相談', kind: 'text', cols: '', alert: false, sort_order: 1, active: true, used: 0 },
+    { id: 'i501', group_id: 'g501', label: '①〜④で出た「詰まり」に判断を返す', hint: 'ここで出た決定は、その場でタスク台帳に入れる', kind: 'check', cols: '', alert: false, sort_order: 1, active: true, used: 6 }
+  ];
+  // 見本の店（全部 架空）
+  var mihonStores = [
+    { id: 'st1', name: 'さくら店', company: 'あおぞら合同会社', direct: false, status: 'preparing',
+      desig: [{ category: '介護', service: '訪問介護', deadline: ymd(9), planned: ymd(7), submitted: null, designated: null }] },
+    { id: 'st2', name: 'こもれび店', company: 'みどり株式会社', direct: false, status: 'open',
+      desig: [{ category: '障害', service: '居宅介護', deadline: null, planned: null, submitted: ymd(-20), designated: ymd(5) }] },
+    { id: 'st3', name: 'ひなた店', company: 'ひかり合同会社', direct: false, status: 'preparing', desig: [] },
+    { id: 'st4', name: 'もみじ店', company: '（直営）', direct: true, status: 'open', desig: [] }
   ];
   var members = [
     { id: 'm1', name: 'わたし', color: '' }, { id: 'm2', name: 'たろう', color: '' },
@@ -58,10 +75,12 @@
   var store = {
     // ★同じサブ項目に、別の人が別のことを書いている（上書きされないことを見る）
     entries: [
-      { item_id: 'i214', member_id: 'm2', state: 'ng', memo: '先月ぶんの請求書を1件送っていない', updated_at: ago(12) },
-      { item_id: 'i214', member_id: 'm3', state: 'hold', memo: '金額の確認待ち。午後に見る', updated_at: ago(6) },
+      { item_id: 'i213', member_id: 'm2', state: 'ng', memo: JSON.stringify([['Web広告', 'あおぞら合同会社', '11月ぶん', '88,000']]), updated_at: ago(12) },
+      { item_id: 'i213', member_id: 'm3', state: 'hold', memo: JSON.stringify([['加盟金', 'みどり株式会社', '2回目', '1,100,000']]), updated_at: ago(6) },
+      { item_id: 'i307', member_id: 'm2', state: 'ok', memo: JSON.stringify([['あおぞら合同会社', '求人媒体A', 'オン'], ['あおぞら合同会社', 'SNS広告', 'オフ'], ['みどり株式会社', '求人媒体A', 'オン']]), updated_at: ago(8) },
       { item_id: 'i201', member_id: 'm2', state: 'ok', memo: '', updated_at: ago(30) },
-      { item_id: 'i101', member_id: 'm1', state: 'ok', memo: '2件は提出まで終わった', updated_at: ago(45) }
+      { item_id: 'i101', member_id: 'm1', state: 'ok', memo: JSON.stringify({ store: 'st2', label: 'こもれび店（みどり株式会社）', when: '', note: '障害は提出まで終わった' }), updated_at: ago(45) },
+      { item_id: 'i101', member_id: 'm3', state: 'hold', memo: JSON.stringify({ store: 'st1', label: 'さくら店（あおぞら合同会社）', when: '2027-01', note: '人員配置の表がまだ' }), updated_at: ago(20) }
     ],
     notes: [
       { section_id: 's1', member_id: 'm1', yday: '1件が提出まで進んだ', today: '残り1件の書類を見る', block: '', updated_at: ago(40) },
@@ -110,6 +129,9 @@
                 { item_id: 'i221', member_id: 'm3', state: 'hold', memo: '1件だけ返事待ち', d: PREV }
               ]
             } });
+          }
+          if (fn === 'api_asakai_stores') {
+            return Promise.resolve({ data: { stores: JSON.parse(JSON.stringify(mihonStores)) } });
           }
           if (fn === 'api_asakai_set') {
             var hit = null;

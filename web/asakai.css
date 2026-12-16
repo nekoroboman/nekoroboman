@@ -214,3 +214,60 @@
 /* いまはかっている式次第 */
 .ak-sec.timing { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
 .ak-sec.timing .ak-sec-head { background: var(--surface2); }
+
+/* ===== 2026-12-16 追加：誰が書いたかの枠・表・店を選ぶ ===== */
+
+/* 自分が書くところ（名前と入力内容を線で分ける） */
+.ak-mine { display: flex; gap: 8px; align-items: flex-start; }
+.ak-mine-who { flex: none; font-size: 11px; font-weight: 700; color: var(--primary);
+  padding-top: 7px; min-width: 96px; line-height: 1.5; }
+.ak-mine-body { flex: 1 1 auto; min-width: 0; border-left: 3px solid var(--primary); padding-left: 10px; }
+
+/* ほかの人が書いたもの（名前 ｜ 中身） */
+.ak-other { align-items: flex-start; }
+.ak-other-who { display: flex; flex-direction: column; min-width: 96px; }
+.ak-other-who::after { content: none; }
+.ak-other-name { font-weight: 700; color: var(--text); }
+.ak-other-body { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap;
+  align-items: baseline; gap: 6px; border-left: 2px solid var(--line); padding-left: 10px; }
+
+/* 行を足せる小さな表 */
+.ak-tbl { display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.ak-tbl-body { display: flex; flex-direction: column; gap: 3px; }
+.ak-tbl-row { display: flex; gap: 4px; align-items: center; }
+.ak-tbl-row.head { font-size: 11px; font-weight: 700; color: var(--muted); padding: 0 2px; }
+.ak-tbl-row.head .ak-tbl-cell { border: 0; background: none; padding: 0 4px; }
+.ak-tbl-cell { flex: 1 1 0; min-width: 0; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface); padding: 6px 8px; font: inherit; font-size: 13px; color: var(--text); }
+input.ak-tbl-cell:focus { border-color: var(--primary); outline: none; }
+.ak-tbl-del { flex: none; width: 24px; height: 24px; border: 0; border-radius: 6px;
+  background: none; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; }
+.ak-tbl-del:hover { background: var(--red-soft); color: var(--red); }
+.ak-tbl-add { align-self: flex-start; }
+.ak-tbl.ro .ak-tbl-cell { background: none; border: 0; border-bottom: 1px solid var(--line);
+  border-radius: 0; padding: 3px 4px; font-size: 12px; }
+.ak-tbl.ro .ak-tbl-row.head .ak-tbl-cell { border-bottom: 0; }
+
+/* 店を選ぶ */
+.ak-store { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+.ak-store-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ak-store-pick { flex: 1 1 220px; min-width: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); padding: 7px 10px; font: inherit; font-size: 13px; color: var(--text); }
+.ak-store-pick:focus { border-color: var(--primary); outline: none; }
+.ak-when-lab { flex: none; font-size: 11px; color: var(--muted); }
+.ak-when { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  padding: 6px 8px; font: inherit; font-size: 13px; color: var(--text); }
+.ak-sync { font-size: 11px; color: var(--muted); line-height: 1.7; background: var(--surface2);
+  border-radius: 8px; padding: 5px 9px; }
+
+@media (max-width: 640px) {
+  .ak-mine { flex-direction: column; gap: 3px; }
+  .ak-mine-who { padding-top: 0; }
+  .ak-mine-body { border-left: 0; padding-left: 0; border-top: 2px solid var(--primary); padding-top: 6px; }
+  .ak-other { flex-direction: column; gap: 2px; }
+  .ak-other-who { flex-direction: row; gap: 6px; align-items: baseline; }
+  .ak-other-body { border-left: 0; padding-left: 0; }
+  .ak-tbl-row { flex-wrap: wrap; }
+  .ak-tbl-row.head { display: none; }
+  .ak-tbl-cell { flex: 1 1 120px; }
+}
