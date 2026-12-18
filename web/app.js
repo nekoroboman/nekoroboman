@@ -261,7 +261,7 @@
   function memberColor(id) { const m = CUR && CUR.members[id]; return (m && m.color) || colorOf(id); }
   const MEMBER_COLORS = [['#d50000', 'トマト'], ['#e67c73', 'フラミンゴ'], ['#f4511e', 'ミカン'], ['#f6bf26', 'バナナ'], ['#33b679', 'セージ'], ['#0b8043', 'バジル'],
     ['#039be5', 'ピーコック'], ['#3f51b5', 'ブルーベリー'], ['#7986cb', 'ラベンダー'], ['#8e24aa', 'ブドウ'], ['#616161', 'グラファイト'], ['#ad1457', 'チェリー'], ['#795548', 'ココア'], ['#009688', 'ユーカリ']];
-  // 優先度（低・青／中・黄／高・赤）。親タスクは登録のときに必ず選ぶ
+  // 優先度（低・青／中・黄／高・赤）。任意（選ばなければ「中」）
   const PRIO = { high: { label: '高', name: '高い' }, mid: { label: '中', name: 'ふつう' }, low: { label: '低', name: '低い' } };
   const PRIO_PICK = ['low', 'mid', 'high'];
   const PRIO_RANK = { high: 0, mid: 1, low: 2 };
@@ -1273,7 +1273,7 @@
     const [dates, setDates] = useState(presetDates || NO_DATES);
     // 担当者（何人でも。2人以上は共有タスク）
     const [whos, setWhos] = useState(presetWho ? [presetWho] : S.operator ? [S.operator] : []);
-    const [prio, setPrio] = useState('');
+    const [prio, setPrio] = useState('mid');
     const [lid, setLid] = useState(listId || (CUR.listArr[0] && CUR.listArr[0].id));
     const [err, setErr] = useState('');
     const titleRef = useRef(null);
@@ -1302,14 +1302,13 @@
       if (!tt) { setErr('title'); if (titleRef.current) titleRef.current.focus(); return false; }
       if (!whos.length) { setErr('who'); return false; }
       if (needsDue(dates)) { setErr('due'); return false; }
-      if (!prio) { setErr('prio'); return false; }
       const id = uid();
       act.createTask(Object.assign({ id: id, listId: lid, title: tt, details: details.trim(), assignee: whos[0], assignees: whos.slice(), priority: prio, sortOrder: newSortOrder(lid) }, dates));
       const to = whos.filter(x => x !== S.operator);
       if (to.length) snack(to.map(memberName).join('さん・') + 'さんにタスクを送りました。相手の画面にすぐ出ます', { action: { label: '開く', fn: () => openTask(id) }, ms: 8000 });
       setTitle('');
       setDetails('');
-      setPrio('');
+      setPrio('mid');
       setErr('');
       if (titleRef.current) titleRef.current.focus();
       return true;
@@ -1317,7 +1316,6 @@
     const errMsg = {
       title: 'タスク名（何を）を入れてください', who: '担当者（誰が）を選んでください',
       due: dates.repeat ? '期限（いつまでに）か「いつやる」を選んでください' : '期限（いつまでに）を選んでください',
-      prio: '優先度（低・中・高）を選んでください',
     }[err];
     const onKey = e => {
       if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); const ok = submit(); if (ok && inDialog) onClose(); }
@@ -1337,10 +1335,10 @@
         <input ref=${titleRef} class="af-title" placeholder="タイトル（何を）" value=${title}
           onInput=${e => { setTitle(e.target.value); if (err === 'title') setErr(''); }} onKeyDown=${onKey} />
         <textarea ref=${detailsRef} rows="1" class="af-details" placeholder="詳細（どのように・任意・Enter で改行）" value=${details} onInput=${e => setDetails(e.target.value)} onKeyDown=${onDetailsKey}></textarea>
-        <div class=${'prio-pick' + (err === 'prio' ? ' error' : '')} role="radiogroup" aria-label="優先度">
-          <span class="pp-label">優先度<span class="req">必須</span></span>
+        <div class="prio-pick" role="radiogroup" aria-label="優先度">
+          <span class="pp-label">優先度</span>
           ${PRIO_PICK.map(k => html`<button type="button" role="radio" aria-checked=${prio === k} class=${'prio-btn p-' + k + (prio === k ? ' on' : '')}
-            onClick=${() => { setPrio(k); if (err === 'prio') setErr(''); }}>${PRIO[k].label}</button>`)}
+            onClick=${() => setPrio(k)}>${PRIO[k].label}</button>`)}
         </div>
         <div class="af-chips">
           <button class=${'chip-btn' + (dates.doDate ? ' set' : '')} title="いつやる（任意）"
@@ -1365,7 +1363,7 @@
         </div>
         ${errMsg ? html`<div class="af-err">${errMsg}</div>`
           : other ? html`<div class="af-hint ask"><${Icon} n="outbox" />${others.map(memberName).join('さん・')}さんにタスクを送ります（送るとすぐ相手の画面に出ます）${whos.length > 1 ? '。' + whos.length + '人で担当し、誰か1人が完了にすると完了です' : ''}</div>`
-          : html`<div class="af-hint">誰が・いつまでに・何を・優先度の4つが必要です（いつやるは任意）</div>`}
+          : html`<div class="af-hint">誰が・いつまでに・何をの3つが必要です（優先度は選ばなければ「中」・いつやるは任意）</div>`}
         ${inDialog
           ? html`<div class="dlg-actions"><button class="btn text" onClick=${onClose}>キャンセル</button><button class="btn primary" onClick=${() => { if (submit()) onClose(); }}>${other ? html`<${Icon} n="send" />タスクを送る` : '作成'}</button></div>`
           : html`<div class="af-actions"><button class="btn text sm" onClick=${onClose}>閉じる</button>
@@ -1437,8 +1435,6 @@
     const t = CUR.tasks[id];
     const [detail, setDetail] = useState(null);
     const [note, setNote] = useState('');
-    const [reason, setReason] = useState(null);
-    const [reasonText, setReasonText] = useState('');
     const [subTitle, setSubTitle] = useState('');
     const subRef = useRef(null);
     const ver = t ? t.version + ':' + (t.noteAt || '') : '';
@@ -1476,7 +1472,6 @@
       ['doDate', 'doTime', 'due', 'dueTime', 'repeat'].forEach(k => { if (k in v && (v[k] || '') !== (t[k] || '')) patch[k] = v[k] || ''; });
       if (!Object.keys(patch).length) return;
       if (top && needsDue(Object.assign({}, t, patch))) { snack('期限（いつまでに）は必須です。繰り返しのタスクは「いつやる」があれば期限なしにできます', { kind: 'error' }); return; }
-      if (patch.due && t.due && patch.due > t.due && top) { setReason({ from: t.due, to: patch.due }); setReasonText(''); }
       act.updateTask(id, patch);
     };
     const dateValue = { doDate: t.doDate || '', doTime: t.doTime || '', due: t.due || '', dueTime: t.dueTime || '', repeat: t.repeat || '' };
@@ -1543,7 +1538,7 @@
           </div>`}
         </div>
         ${top && html`<div class="field">
-          <label><${Icon} n="flag" />優先度<span class="req">必須</span></label>
+          <label><${Icon} n="flag" />優先度</label>
           <div class="prio-pick in-panel" role="radiogroup" aria-label="優先度">
             ${PRIO_PICK.map(k => html`<button type="button" role="radio" aria-checked=${t.priority === k} class=${'prio-btn p-' + k + (t.priority === k ? ' on' : '')}
               onClick=${() => { if (t.priority !== k) act.updateTask(id, { priority: k }); }}>${PRIO[k].label}（${PRIO[k].name}）</button>`)}
@@ -1566,14 +1561,6 @@
           <button class="field-btn" onClick=${e => openPop(e, 'repeatMenu', { value: dateValue, onChange: changeDates })}>
             ${t.repeat ? html`<span>${rrLabel(t.repeat, t.doDate || t.due)}</span>${next && html`<span class="muted" style="font-size:12px">次の回: ${mdLabel(next)}</span>`}` : html`<span class="muted">繰り返さない</span>`}
           </button>
-        </div>`}
-        ${reason && html`<div class="reason">
-          <div style="font-size:13px;font-weight:600;margin-bottom:6px">期限を ${mdLabel(reason.from)} → ${mdLabel(reason.to)} に延ばしました。理由を残しますか？（任意）</div>
-          <textarea rows="2" placeholder="例: 先方の返事待ちのため" value=${reasonText} onInput=${e => setReasonText(e.target.value)}></textarea>
-          <div class="dlg-actions" style="margin-top:8px">
-            <button class="btn text sm" onClick=${() => setReason(null)}>残さない</button>
-            <button class="btn primary sm" disabled=${!reasonText.trim()} onClick=${() => { act.addNote(id, '期限を ' + mdLabel(reason.from) + ' → ' + mdLabel(reason.to) + ' に延長。理由: ' + reasonText.trim()); setReason(null); }}>記録する</button>
-          </div>
         </div>`}
         <div class="field">
           <label><${Icon} n="flag" />ステータス</label>

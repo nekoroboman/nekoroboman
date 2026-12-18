@@ -89,8 +89,7 @@ function check(cond, msg) {
   await A.press('.af-details', 'Enter');
   await A.type('.af-details', '2行目：本文を書く');
   check((await A.inputValue('.af-details')).includes('\n') && !(await A.isVisible('.task .t-title:has-text("研修資料を作る")')), '詳細では Enter で改行できる（登録はされない）');
-  await A.press('.af-title', 'Enter');
-  check(await A.isVisible('.af-err:has-text("優先度")'), '優先度を選ばないと登録できない');
+  check(await A.isVisible('.add-form .prio-btn.p-mid.on'), '優先度は任意（はじめから「中」が選ばれている）');
   await A.click('.add-form .prio-btn.p-high');
   await A.press('.af-title', 'Enter');
   await A.waitForSelector('.task .t-title:has-text("研修資料を作る")');
@@ -104,7 +103,7 @@ function check(cond, msg) {
   await A.click('.chip-btn:has-text("明日")');
   await A.fill('.date-pop input[type=date]', '2026-10-01');
   await A.click('.date-pop .btn.primary');
-  check(!(await A.isVisible('.add-form .prio-btn.on')), '優先度は1件ごとに選び直す');
+  check(await A.isVisible('.add-form .prio-btn.p-mid.on'), '次の1件は優先度が「中」に戻る');
   await A.click('.add-form .prio-btn.p-low');
   await A.press('.af-title', 'Enter');
   await A.waitForSelector('.task .t-title:has-text("先週の報告書を出す")');
@@ -156,15 +155,12 @@ function check(cond, msg) {
   check(await B.isVisible('.remote'), 'Bに「ほかの人が更新しました」と出る');
   await shot(B, 'b-remote-banner');
 
-  /* 7. 期限を延ばすと理由を聞く */
+  /* 7. 期限を延ばしても、理由は聞かない（そのまま変わる） */
   await A.click('.panel .field:has(label:has-text("いつまでに")) .field-btn');
   await A.click('.quick button:has-text("来週の月曜")');
   await A.click('.date-pop .btn.primary');
-  check(await A.isVisible('.reason'), '期限を延ばすと理由の入力欄が出る');
-  await A.fill('.reason textarea', '先方の確認待ちのため');
-  await A.click('.reason .btn.primary');
-  await A.waitForSelector('.tl-item.latest:has-text("延長")');
-  await shot(A, 'reason');
+  await A.waitForTimeout(300);
+  check(!(await A.isVisible('.reason')) && !(await A.isVisible('text=理由を残しますか')), '期限を延ばしても理由の入力欄は出ない');
 
   /* 8. サブタスク */
   await A.fill('.sub-add input', '表紙を作る');
@@ -376,8 +372,6 @@ function check(cond, msg) {
   check(await A.isVisible('.today-side .ts-title:has-text("今日のタスク")'), '右上のボタンで「今日のタスク」が出る');
   await A.click('.today-side .add-task');
   await A.fill('.today-side .af-title', '今日の電話連絡');
-  await A.press('.today-side .af-title', 'Enter');
-  check(await A.isVisible('.today-side .af-err:has-text("優先度")'), 'サイドバーから追加するときも優先度は必須');
   await A.click('.today-side .add-form .prio-btn.p-high');
   await A.press('.today-side .af-title', 'Enter');
   await A.waitForSelector('.today-side .task .t-title:has-text("今日の電話連絡")');

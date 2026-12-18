@@ -1160,8 +1160,7 @@
       // 担当者（何人でも。2人以上は共有タスク）
       const [whos, setWhos] = useState(S.operator ? [S.operator] : []);
       const [lid, setLid] = useState((cur().listArr[0] || {}).id || '');
-      const [prio, setPrio] = useState('');
-      const [prioErr, setPrioErr] = useState(false);
+      const [prio, setPrio] = useState('mid');
       const ref = useRef(null);
       useEffect(() => { if (ref.current) ref.current.focus(); }, [tab]);
       const l = calList();
@@ -1193,7 +1192,6 @@
           snack('予定を保存しました');
         } else {
           if (!title.trim()) { if (ref.current) ref.current.focus(); return; }
-          if (!prio) { setPrioErr(true); return; }
           const d = msYmd(ctx.start);
           const tm = ctx.allDay ? '' : hm(ctx.start).padStart(5, '0');
           if (!whos.length) return;
@@ -1234,10 +1232,10 @@
             })}</div></div>
           <div class="cp-row"><${Icon} n="format_list_bulleted" /><select class="input" value=${lid} onChange=${e => setLid(e.target.value)}>
             ${cur().listArr.map(x => html`<option value=${x.id}>${x.name}</option>`)}</select></div>
-          <div class="cp-row"><${Icon} n="flag" /><div class=${'prio-pick' + (prioErr ? ' error' : '')} role="radiogroup" aria-label="優先度">
+          <div class="cp-row"><${Icon} n="flag" /><div class="prio-pick" role="radiogroup" aria-label="優先度">
             ${PRIO_PICK.map(k => html`<button type="button" role="radio" aria-checked=${prio === k} class=${'prio-btn p-' + k + (prio === k ? ' on' : '')}
-              onClick=${() => { setPrio(k); setPrioErr(false); }}>${PRIO[k].label}</button>`)}
-            <span class="pp-label">${prioErr ? '優先度を選んでください' : '優先度（必須）'}</span></div></div>
+              onClick=${() => setPrio(k)}>${PRIO[k].label}</button>`)}
+            <span class="pp-label">優先度</span></div></div>
           <div class="cp-sub" style="padding:0 16px">この日を「いつやる」と「期限」にします</div>`}
         <div class="dlg-actions" style="margin:8px 16px 12px">
           ${tab === 'event' && html`<button class="btn text sm" onClick=${more}>その他のオプション</button>`}
