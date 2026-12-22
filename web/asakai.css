@@ -271,3 +271,25 @@ input.ak-tbl-cell:focus { border-color: var(--primary); outline: none; }
   .ak-tbl-row.head { display: none; }
   .ak-tbl-cell { flex: 1 1 120px; }
 }
+
+/* ===== 2026-12-18 追加：みんなで書く枠・いま誰がどこを触っているか・プルダウンの列 ===== */
+
+.ak-mine-who { color: var(--muted); }
+.ak-mine-body { border-left-color: var(--line); }
+.ak-item:focus-within .ak-mine-who { color: var(--primary); }
+.ak-item:focus-within .ak-mine-body { border-left-color: var(--primary); }
+
+/* いま誰かが触っている欄・マス */
+[data-edit].cell-editing {
+  border-color: var(--orange) !important;
+  background: var(--orange-soft);
+  box-shadow: 0 0 0 2px var(--orange-soft);
+}
+.ak-tbl-row.head .ak-tbl-cell.cell-editing { background: none; box-shadow: none; }
+
+/* 表のプルダウン */
+select.ak-tbl-cell { cursor: pointer; }
+select.ak-tbl-cell:focus { border-color: var(--primary); outline: none; }
+
+/* 人ごとに分かれていたころの入力（2026-12-17まで） */
+.ak-old-head { font-size: 11px; color: var(--muted); margin-top: 2px; }

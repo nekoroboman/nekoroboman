@@ -327,7 +327,7 @@
 
     var colsIn = el('input', {
       type: 'text', class: 'w-label',
-      placeholder: '表の列の名前をカンマで区切る／例：法人,広告名,オン／オフ',
+      placeholder: '表の列をカンマで区切る。= を書くとプルダウン／例：法人,加盟数,フェーズ=予定/1 契約内容の確認/2 契約日の確認,契約日',
       value: i.cols || '',
     });
     colsIn.addEventListener('input', function () {

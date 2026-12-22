@@ -89,11 +89,12 @@
     d: todayJst(),
     board: null,
     closed: {},          // たたんだ式次第
-    editing: {},         // ほかの人が入力中: サブ項目id -> [名前]
+    editing: {},         // ほかの人が入力中: 欄のキー -> [名前]
     here: [],            // いま開いている人
     conn: 'つなぎ中',
     busy: {},            // 保存中の印
     timer: null,         // { secId, name, minutes, endAt, paused, leftMs, beeped }
+    editingItem: {},     // ほかの人が入力中: サブ項目id -> [名前]
     stores: [],          // 店の一覧（kind=store のサブ項目があるときだけ読む）
   };
   var chan = null, tick = null;
@@ -162,28 +163,43 @@
   }
 
   function setEntry(itemId, patch) {
-    var cur = myEntry(itemId);
-    var body = {
-      d: S.d, item_id: itemId,
-      state: patch.state !== undefined ? patch.state : cur.state,
-      memo: patch.memo !== undefined ? patch.memo : (cur.memo || ''),
-    };
+    var cur = theBox(itemId);
+    var body = { d: S.d, item_id: itemId };
+    if (patch.state !== undefined) body.state = patch.state;
+    if (patch.memo !== undefined) body.memo = patch.memo;
+    var nextS = patch.state !== undefined ? patch.state : cur.state;
+    var nextM = patch.memo !== undefined ? patch.memo : (cur.memo || '');
     // 中身が変わっていないなら送らない（押し直し・画面から離れただけのとき）
-    if (body.state === cur.state && body.memo === (cur.memo || '') && cur.updated_at) return Promise.resolve();
-    if (body.state === 'todo' && body.memo === '' && !cur.updated_at) return Promise.resolve();
+    if (nextS === cur.state && nextM === (cur.memo || '') && cur.updated_at) return Promise.resolve();
+    if (nextS === 'todo' && nextM === '' && !cur.updated_at) return Promise.resolve();
 
     // 画面を先に変える（待たせない）
-    cur.state = body.state; cur.memo = body.memo;
-    cur.updated_at = new Date().toISOString();
-    putEntry(cur);
-    S.busy[itemId] = true; paintItem(itemId);
-    return call('api_asakai_set', body).then(function (r) {
-      delete S.busy[itemId];
-      // 「未」で一言も空なら、行そのものが消える
-      if (r && r.cleared) dropEntry(itemId, meId());
-      paintItem(itemId);
+    cur.state = nextS; cur.memo = nextM;
+    cur.member_id = meId(); cur.updated_at = new Date().toISOString();
+    putBox(cur);
+    S.busy[itemId] = true; paintFoot(itemId);
+    return call('api_asakai_set', body).then(function () {
+      delete S.busy[itemId]; paintFoot(itemId); paintCounts();
     }, function (e) {
-      delete S.busy[itemId]; paintItem(itemId);
+      delete S.busy[itemId]; paintFoot(itemId);
+      snack('保存できませんでした: ' + errText(e));
+    });
+  }
+
+  // 表は行ごとに送る。ほかの人が別の行を直していても消し合わない
+  function setRow(itemId, rowId, cells, del) {
+    var body = { d: S.d, item_id: itemId, row_id: rowId };
+    if (del) body.op = 'del'; else body.cells = cells;
+    S.busy[itemId] = true; paintFoot(itemId);
+    return call('api_asakai_row', body).then(function (r) {
+      delete S.busy[itemId];
+      var b = theBox(itemId);
+      b.memo = (r && r.memo) || '';
+      b.member_id = meId(); b.updated_at = new Date().toISOString();
+      putBox(b);
+      paintFoot(itemId); paintCounts();
+    }, function (e) {
+      delete S.busy[itemId]; paintFoot(itemId);
       snack('保存できませんでした: ' + errText(e));
     });
   }
@@ -199,36 +215,27 @@
 
   /* ---------------- データの出し入れ（人ごと） ---------------- */
 
+  function allShared() { return S.board.shared || (S.board.shared = []); }
   function allEntries() { return S.board.entries || (S.board.entries = []); }
   function allNotes() { return S.board.notes || (S.board.notes = []); }
 
-  function entriesOf(itemId) {
-    return allEntries().filter(function (e) { return e.item_id === itemId; });
-  }
-  function othersOf(itemId) {
-    var me = meId();
-    return entriesOf(itemId).filter(function (e) {
-      return e.member_id !== me && (e.state !== 'todo' || (e.memo || '') !== '');
-    });
-  }
-  function myEntry(itemId) {
-    var me = meId(), list = allEntries();
-    for (var i = 0; i < list.length; i++) if (list[i].item_id === itemId && list[i].member_id === me) return list[i];
-    var n = { item_id: itemId, member_id: me, state: 'todo', memo: '', updated_at: null };
+  // みんなで書く枠（その日 × サブ項目 で1つ。直せるのは全員）
+  function theBox(itemId) {
+    var list = allShared();
+    for (var i = 0; i < list.length; i++) if (list[i].item_id === itemId) return list[i];
+    var n = { item_id: itemId, member_id: '', state: 'todo', memo: '', updated_at: null };
     list.push(n); return n;
   }
-  function putEntry(e) {
-    var list = allEntries();
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].item_id === e.item_id && list[i].member_id === e.member_id) { list[i] = e; return; }
-    }
-    list.push(e);
+  function putBox(b) {
+    var list = allShared();
+    for (var i = 0; i < list.length; i++) if (list[i].item_id === b.item_id) { list[i] = b; return; }
+    list.push(b);
   }
-  function dropEntry(itemId, memberId) {
-    var list = allEntries();
-    for (var i = list.length - 1; i >= 0; i--) {
-      if (list[i].item_id === itemId && list[i].member_id === memberId) list.splice(i, 1);
-    }
+  // 人ごとに分かれていたころの入力（2026-12-17まで）。読むだけで、枠へ取り込める
+  function oldEntriesOf(itemId) {
+    return allEntries().filter(function (e) {
+      return e.item_id === itemId && (e.state !== 'todo' || (e.memo || '') !== '');
+    });
   }
 
   function notesOf(secId) {
@@ -339,12 +346,12 @@
 
   // そのサブ項目の「いちばん重い状態」（全員ぶんをまとめた見た目）
   var WEIGHT = { todo: 0, ok: 1, hold: 2, ng: 3 };
-  function aggState(itemId) {
-    var worst = 'todo';
-    entriesOf(itemId).forEach(function (e) {
-      if (WEIGHT[e.state] > WEIGHT[worst]) worst = e.state;
-    });
-    return worst;
+  function aggState(itemId) { return theBox(itemId).state || 'todo'; }
+
+  // 入力されているか（表は行が1つでもあれば入力あり）
+  function isFilled(i) {
+    var b = theBox(i.id);
+    return b.state !== 'todo' || memoPlain(i, b.memo) !== '';
   }
 
   /* ---------------- リアルタイム ---------------- */
@@ -354,16 +361,15 @@
     var me = meId() || ('guest-' + Math.random().toString(36).slice(2, 8));
     chan = sb.channel('asakai:' + S.d, { config: { presence: { key: me } } });
 
-    // 入力は人ごとに別の行なので、ほかの人のぶんはその場で差し込むだけでよい。
-    // 自分の入力欄は作り直さないので、打っている最中でもカーソルが飛ばない
-    chan.on('postgres_changes', { event: '*', schema: 'public', table: 'asakai_entries' }, function (m) {
+    // みんなで書く枠は、ほかの人が直したらその場で入れ替える。
+    // 自分が打っている最中の欄は作り直さないので、カーソルが飛ばない（paintItem の中で見ている）
+    chan.on('postgres_changes', { event: '*', schema: 'public', table: 'asakai_shared' }, function (m) {
       var row = m['new'] && m['new'].item_id ? m['new'] : null;
       var old = m.old || {};
       var key = row || old;
       if (key.d && String(key.d).slice(0, 10) !== S.d) return;     // ほかの日は関係ない
-      if ((key.member_id || '') === me) return;                     // 自分のぶんは反映済み
-      if (m.eventType === 'DELETE' || !row) dropEntry(old.item_id, old.member_id);
-      else putEntry({
+      if (row && (row.updated_by || '') === me) return;             // 自分のぶんは反映済み
+      if (row) putBox({
         item_id: row.item_id, member_id: row.member_id, state: row.state,
         memo: row.memo, updated_at: row.updated_at,
       });
@@ -412,14 +418,19 @@
 
     chan.on('presence', { event: 'sync' }, function () {
       var st = chan.presenceState() || {};
-      var here = [], editing = {};
+      var here = [], editing = {}, byItem = {};
       Object.keys(st).forEach(function (k) {
         var m = (st[k] || [])[0] || {};
         here.push({ id: k, name: m.name || memberName(k) || '（だれか）' });
         // 「入力中」はほかの人のぶんだけ出す（自分のカーソルは見えているので要らない）
-        if (m.editing && k !== me) (editing[m.editing] = editing[m.editing] || []).push(m.name || memberName(k) || '');
+        if (m.editing && k !== me) {
+          var nm = m.name || memberName(k) || '';
+          (editing[m.editing] = editing[m.editing] || []).push(nm);
+          var it = String(m.editing).split('#')[0];
+          if (byItem[it]) { if (byItem[it].indexOf(nm) < 0) byItem[it].push(nm); } else byItem[it] = [nm];
+        }
       });
-      S.here = here; S.editing = editing;
+      S.here = here; S.editing = editing; S.editingItem = byItem;
       paintWho(); paintEditing();
     });
 
@@ -446,9 +457,10 @@
     load().catch(function () {});
   }
 
-  function trackEditing(itemId) {
+  // key は サブ項目id、または 「サブ項目id#行id#列」「サブ項目id#欄の名前」
+  function trackEditing(key) {
     if (!chan) return;
-    try { chan.track({ name: memberName(meId()) || 'わたし', editing: itemId || '' }); } catch (e) { /* つながる前 */ }
+    try { chan.track({ name: memberName(meId()) || 'わたし', editing: key || '' }); } catch (e) { /* つながる前 */ }
   }
 
   /* ---------------- 画面 ---------------- */
@@ -504,10 +516,11 @@
         }),
         el('ul', {}, carry.map(function (c) {
           var it = itemById(c.item_id);
+          var t = memoPlain(it, c.memo);
           return el('li', {
             text: (c.state === 'ng' ? '要対応: ' : '保留: ') + it.label
-              + '　— ' + nameOrSomeone(c.member_id) + 'さん'
-              + (c.memo ? '「' + c.memo + '」' : ''),
+              + '　— ' + whoSan(c.member_id)
+              + (t ? '「' + t + '」' : ''),
           });
         })),
       ]));
@@ -726,81 +739,125 @@
     return null;
   }
 
-  /* --- 表（行を足せる小さな表） --- */
+  /* --- 表（行を足せる小さな表。行ごとに id を持つので、2人が別の行を直しても消えない） --- */
 
+  // 列は「名前」か「名前=選び1/選び2/…」。= を書くとその列はプルダウンになる
   function colsOf(i) {
-    var out = String((i && i.cols) || '').split(',');
-    var r = [];
-    out.forEach(function (c) { c = c.replace(/^\s+|\s+$/g, ''); if (c) r.push(c); });
-    return r.length ? r : ['中身'];
-  }
-  function parseRows(memo, n) {
-    var r = [];
-    try {
-      var j = JSON.parse(memo || '[]');
-      if (Object.prototype.toString.call(j) === '[object Array]') r = j;
-    } catch (e) { r = []; }
-    // 前に文で書いてあったものは、消さずに1行目に入れる
-    if (!r.length && memo && memo.charAt(0) !== '[') r = [[memo]];
+    var raw = String((i && i.cols) || '').split(',');
     var out = [];
-    r.forEach(function (row) {
-      var vals = [];
-      for (var k = 0; k < n; k++) vals.push(row && row[k] !== null && row[k] !== undefined ? String(row[k]) : '');
-      out.push(vals);
+    raw.forEach(function (c) {
+      c = c.replace(/^\s+|\s+$/g, '');
+      if (!c) return;
+      var k = c.indexOf('=');
+      if (k < 0) { out.push({ name: c, opts: null }); return; }
+      var opts = [];
+      c.slice(k + 1).split('/').forEach(function (o) {
+        o = o.replace(/^\s+|\s+$/g, '');
+        if (o) opts.push(o);
+      });
+      out.push({ name: c.slice(0, k).replace(/\s+$/, ''), opts: opts.length ? opts : null });
+    });
+    return out.length ? out : [{ name: '中身', opts: null }];
+  }
+
+  function newRowId() { return 'r' + Math.random().toString(36).slice(2, 10); }
+  function fillCells(a, n) {
+    var o = [];
+    for (var k = 0; k < n; k++) o.push(a && a[k] !== null && a[k] !== undefined ? String(a[k]) : '');
+    return o;
+  }
+  function parseRows(i, memo) {
+    var n = colsOf(i).length, out = [], j = null;
+    try { j = JSON.parse(memo || ''); } catch (e) { j = null; }
+    var arr = null;
+    if (j && Object.prototype.toString.call(j) === '[object Array]') arr = j;                 // 古い形
+    else if (j && Object.prototype.toString.call(j.rows) === '[object Array]') arr = j.rows;  // いまの形
+    else if (memo) return [{ id: newRowId(), c: fillCells([memo], n) }];                      // 文で書いてあったもの
+    (arr || []).forEach(function (r) {
+      if (Object.prototype.toString.call(r) === '[object Array]') out.push({ id: newRowId(), c: fillCells(r, n) });
+      else if (r && r.c) out.push({ id: r.id || newRowId(), c: fillCells(r.c, n) });
     });
     return out;
   }
 
-  function tableNode(i, e) {
-    var cols = colsOf(i);
-    var rows = parseRows(e.memo, cols.length);
-    if (!rows.length) rows = [cols.map(function () { return ''; })];
+  // 中身を、どの型でも読める1行の文にする
+  function memoPlain(it, memo) {
+    if (!memo) return '';
+    if (it && it.kind === 'table') {
+      return parseRows(it, memo).map(function (r) { return r.c.join(' / '); }).join('　｜　');
+    }
+    if (it && it.kind === 'store') {
+      var v = parseStore(memo), p = [];
+      if (v.label) p.push(v.label);
+      if (v.when) p.push(v.when + ' まで');
+      if (v.note) p.push(v.note);
+      return p.join('　｜　');
+    }
+    return memo;
+  }
 
+  function tableNode(i, box) {
+    var cols = colsOf(i);
+    var rows = parseRows(i, box.memo);
     var body = el('div', { class: 'ak-tbl-body' });
 
-    function save() {
-      var out = [];
-      Array.prototype.forEach.call(body.children, function (r) {
+    function rowNode(r) {
+      var node = el('div', { class: 'ak-tbl-row', 'data-row': r.id });
+      function save(del) {
         var vals = [];
-        Array.prototype.forEach.call(r.querySelectorAll('input'), function (inp) { vals.push(inp.value); });
-        if (vals.join('') !== '') out.push(vals);
-      });
-      setEntry(i.id, { memo: out.length ? JSON.stringify(out) : '' });
-    }
-
-    function rowNode(vals) {
-      var r = el('div', { class: 'ak-tbl-row' });
+        Array.prototype.forEach.call(node.querySelectorAll('[data-cell]'), function (n) { vals.push(n.value); });
+        if (!del && vals.join('\u0000') === (r.c || []).join('\u0000')) return;
+        r.c = vals;
+        setRow(i.id, r.id, vals, !!del);
+      }
       cols.forEach(function (c, k) {
-        var inp = el('input', { class: 'ak-tbl-cell', placeholder: c, value: vals[k] || '' });
-        inp.addEventListener('focus', function () { trackEditing(i.id); });
-        inp.addEventListener('blur', function () { trackEditing(''); save(); });
-        inp.addEventListener('input', function () { saveSoon('memo:' + i.id, 700, save); });
-        r.appendChild(inp);
+        var key = i.id + '#' + r.id + '#' + k;
+        var n;
+        if (c.opts) {
+          var opts = c.opts.slice();
+          // 前に入っていた値が選びの中に無くても消さない
+          if (r.c[k] && opts.indexOf(r.c[k]) < 0) opts.unshift(r.c[k]);
+          n = el('select', { class: 'ak-tbl-cell', 'data-cell': k, 'data-edit': key },
+            [el('option', { value: '', text: '― ' + c.name + ' ―' })].concat(opts.map(function (o) {
+              return el('option', { value: o, text: o });
+            })));
+          n.value = r.c[k] || '';
+          n.addEventListener('change', function () { save(false); });
+        } else {
+          n = el('input', {
+            class: 'ak-tbl-cell', 'data-cell': k, 'data-edit': key,
+            placeholder: c.name, value: r.c[k] || '',
+          });
+          n.addEventListener('input', function () { saveSoon('row:' + r.id, 700, function () { save(false); }); });
+        }
+        n.addEventListener('focus', function () { trackEditing(key); });
+        n.addEventListener('blur', function () { trackEditing(''); save(false); });
+        node.appendChild(n);
       });
-      r.appendChild(el('button', {
+      node.appendChild(el('button', {
         class: 'ak-tbl-del', text: '×', title: 'この行を消す',
         onclick: function () {
-          r.parentNode.removeChild(r);
-          if (!body.children.length) body.appendChild(rowNode([]));
-          save();
+          if (node.parentNode) node.parentNode.removeChild(node);
+          setRow(i.id, r.id, [], true);
         },
       }));
-      return r;
+      return node;
     }
 
-    rows.forEach(function (v) { body.appendChild(rowNode(v)); });
+    rows.forEach(function (r) { body.appendChild(rowNode(r)); });
 
     return el('div', { class: 'ak-tbl' }, [
       el('div', { class: 'ak-tbl-row head' }, cols.map(function (c) {
-        return el('div', { class: 'ak-tbl-cell', text: c });
+        return el('div', { class: 'ak-tbl-cell', text: c.name });
       }).concat([el('div', { class: 'ak-tbl-del' })])),
       body,
       el('button', {
         class: 'btn text sm ak-tbl-add', text: '＋ 行を足す',
         onclick: function () {
-          var r = rowNode([]);
-          body.appendChild(r);
-          var f = r.querySelector('input');
+          var r = { id: newRowId(), c: cols.map(function () { return ''; }) };
+          var n = rowNode(r);
+          body.appendChild(n);
+          var f = n.querySelector('[data-cell]');
           if (f) f.focus();
         },
       }),
@@ -851,25 +908,26 @@
 
   function storeDatalist() {
     var dl = document.getElementById('ak-stores');
-    if (dl) { if (dl.parentNode) dl.parentNode.removeChild(dl); }
+    if (dl && dl.parentNode) dl.parentNode.removeChild(dl);
     dl = el('datalist', { id: 'ak-stores' }, S.stores.map(function (st) {
       return el('option', { value: storeLabelOf(st) });
     }));
     document.body.appendChild(dl);
   }
 
-  function storeNode(i, e) {
-    var v = parseStore(e.memo);
+  function storeNode(i, box) {
+    var v = parseStore(box.memo);
 
     var pick = el('input', {
-      class: 'ak-store-pick', list: 'ak-stores', placeholder: '店の名前を打つと出てきます（直営も出ます）',
+      class: 'ak-store-pick', list: 'ak-stores', 'data-edit': i.id + '#店',
+      placeholder: '店の名前を打つと出てきます（直営も出ます）',
     });
     pick.value = v.label;
     var sync = el('div', { class: 'ak-sync', text: syncText(v.label) });
-    var when = el('input', { type: 'month', class: 'ak-when', title: 'いつまでに（年月）' });
+    var when = el('input', { type: 'month', class: 'ak-when', 'data-edit': i.id + '#いつまでに', title: 'いつまでに（年月）' });
     when.value = v.when;
     var note = el('textarea', {
-      class: 'ak-memo text-kind', rows: '2',
+      class: 'ak-memo text-kind', rows: '2', 'data-edit': i.id + '#メモ',
       placeholder: '出ていない日付や、今どうなっているかを手で書く',
     });
     note.value = v.note;
@@ -885,7 +943,7 @@
     }
 
     [pick, when, note].forEach(function (n) {
-      n.addEventListener('focus', function () { trackEditing(i.id); });
+      n.addEventListener('focus', function () { trackEditing(n.getAttribute('data-edit')); });
       n.addEventListener('blur', function () { trackEditing(''); save(); });
     });
     pick.addEventListener('input', function () {
@@ -907,12 +965,13 @@
     ]);
   }
 
-  function plainNode(i, e) {
+  function plainNode(i, box) {
     var memo = el(i.kind === 'text' ? 'textarea' : 'input', {
       class: 'ak-memo' + (i.kind === 'text' ? ' text-kind' : ''),
+      'data-edit': i.id,
       placeholder: i.kind === 'text' ? '数字や中身をそのまま書く' : '一言（動いたこと・詰まり）',
     });
-    memo.value = e.memo || '';
+    memo.value = box.memo || '';
     memo.addEventListener('focus', function () { trackEditing(i.id); });
     memo.addEventListener('blur', function () { trackEditing(''); setEntry(i.id, { memo: memo.value }); });
     memo.addEventListener('input', function () {
@@ -922,7 +981,13 @@
     return memo;
   }
 
-  /* --- 「誰が」と「何を書いたか」を線で分けて出す --- */
+  function inputNode(i) {
+    var box = theBox(i.id);
+    return i.kind === 'table' ? tableNode(i, box)
+      : i.kind === 'store' ? storeNode(i, box) : plainNode(i, box);
+  }
+
+  /* --- 「誰が」と「何を書いたか」を線で分けて出す（報告とフィードバックで使う） --- */
 
   function otherNode(who, time, kids) {
     return el('div', { class: 'ak-other' }, [
@@ -934,41 +999,14 @@
     ]);
   }
 
-  // ほかの人が書いた中身を、項目の型に合わせて読める形にする
-  function memoView(it, memo) {
-    if (!memo) return null;
-    if (it && it.kind === 'table') {
-      var cols = colsOf(it);
-      var rows = parseRows(memo, cols.length);
-      if (!rows.length) return null;
-      var kids = [el('div', { class: 'ak-tbl-row head' }, cols.map(function (c) {
-        return el('div', { class: 'ak-tbl-cell', text: c });
-      }))];
-      rows.forEach(function (r) {
-        kids.push(el('div', { class: 'ak-tbl-row' }, r.map(function (c) {
-          return el('div', { class: 'ak-tbl-cell', text: c });
-        })));
-      });
-      return el('div', { class: 'ak-tbl ro' }, kids);
-    }
-    if (it && it.kind === 'store') {
-      var v = parseStore(memo);
-      var p = [];
-      if (v.label) p.push(v.label);
-      if (v.when) p.push(v.when + ' まで');
-      if (v.note) p.push(v.note);
-      return el('span', { class: 'ak-other-memo', text: p.join('　｜　') });
-    }
-    return el('span', { class: 'ak-other-memo', text: memo });
-  }
+  /* --- サブ項目 --- */
 
   function itemNode(i) {
-    var e = myEntry(i.id);
     var states = el('div', { class: 'ak-states' }, STATES.map(function (st) {
       return el('button', {
-        class: 'ak-st s-' + st.k, 'aria-pressed': e.state === st.k ? 'true' : 'false', text: st.t,
+        class: 'ak-st s-' + st.k, 'aria-pressed': theBox(i.id).state === st.k ? 'true' : 'false', text: st.t,
         onclick: function (ev) {
-          var next = myEntry(i.id).state === st.k && st.k !== 'todo' ? 'todo' : st.k;
+          var next = theBox(i.id).state === st.k && st.k !== 'todo' ? 'todo' : st.k;
           setEntry(i.id, { state: next });
           Array.prototype.forEach.call(ev.target.parentNode.children, function (b2, idx) {
             b2.setAttribute('aria-pressed', STATES[idx].k === next ? 'true' : 'false');
@@ -976,10 +1014,6 @@
         },
       });
     }));
-
-    var mine = i.kind === 'table' ? tableNode(i, e)
-      : i.kind === 'store' ? storeNode(i, e)
-        : plainNode(i, e);
 
     var node = el('div', { class: 'ak-item' + (i.alert ? ' alert' : ''), 'data-item': i.id }, [
       el('div', { class: 'ak-item-head' }, [
@@ -990,8 +1024,8 @@
         states,
       ]),
       el('div', { class: 'ak-mine' }, [
-        el('div', { class: 'ak-mine-who', text: (memberName(meId()) || 'あなた') + ' が書くところ' }),
-        el('div', { class: 'ak-mine-body' }, [mine]),
+        el('div', { class: 'ak-mine-who', text: 'みんなで書く欄' }),
+        el('div', { class: 'ak-mine-body' }),
       ]),
       el('div', { class: 'ak-others', 'data-others': i.id }),
       el('div', { class: 'ak-item-foot' }),
@@ -1002,17 +1036,39 @@
 
   /* ---------------- 部分の塗り替え ---------------- */
 
-  // ほかの人がこのサブ項目に書いたもの（消さずに全部並べる）
-  function paintOthers(itemId, node) {
+  // 人ごとに分かれていたころの入力（2026-12-17まで）。読むだけ・枠へ取り込める
+  function paintOld(itemId, node) {
     node = node || root.querySelector('[data-item="' + itemId + '"]');
     if (!node) return;
     var box = node.querySelector('.ak-others');
     if (!box) return;
+    var it = itemById(itemId);
+    var old = oldEntriesOf(itemId);
     clear(box);
-    othersOf(itemId).forEach(function (o) {
+    if (!old.length) return;
+    box.appendChild(el('div', { class: 'ak-old-head', text: '人ごとに分かれていたころの入力（読むだけ）' }));
+    old.forEach(function (o) {
+      var t = memoPlain(it, o.memo);
       box.appendChild(otherNode(whoSan(o.member_id), hhmm(o.updated_at), [
         el('span', { class: 'ak-other-st s-' + o.state, text: stateText(o.state) }),
-        memoView(itemById(itemId), o.memo),
+        t ? el('span', { class: 'ak-other-memo', text: t }) : null,
+        t ? el('button', {
+          class: 'btn text sm', text: '枠に取り込む',
+          onclick: function () {
+            if (it && it.kind === 'table') {
+              parseRows(it, o.memo).forEach(function (r) { setRow(itemId, newRowId(), r.c, false); });
+            } else if (it && it.kind === 'store') {
+              var cur = parseStore(theBox(itemId).memo);
+              cur.note = (cur.note ? cur.note + ' ／ ' : '') + t;
+              setEntry(itemId, { memo: JSON.stringify(cur) });
+            } else {
+              var m = theBox(itemId).memo || '';
+              setEntry(itemId, { memo: (m ? m + ' ／ ' : '') + t });
+            }
+            snack('枠に取り込みました');
+            setTimeout(function () { paintItem(itemId); }, 400);
+          },
+        }) : null,
       ]));
     });
   }
@@ -1022,24 +1078,55 @@
     if (!node) return;
     var f = node.querySelector('.ak-item-foot');
     if (!f) return;
-    var e = myEntry(itemId);
-    var txt = S.busy[itemId] ? '保存中…' : e.updated_at ? ('あなたの入力 ' + hhmm(e.updated_at)) : '';
-    var names = S.editing[itemId] || [];
+    var b = theBox(itemId);
     clear(f);
+    var names = (S.editingItem && S.editingItem[itemId]) || [];
     if (names.length) f.appendChild(el('span', { class: 'ak-editing', text: names.join('・') + 'さんが入力中　' }));
+    var txt = S.busy[itemId] ? '保存中…'
+      : b.updated_at ? ('最後に直した人 ' + (memberName(b.member_id) || '（だれか）') + 'さん ' + hhmm(b.updated_at))
+        : '';
     f.appendChild(document.createTextNode(txt));
+  }
+
+  // どの欄・どのマスを誰が触っているかを、その場所に出す
+  function paintCellEditing(node) {
+    node = node || root;
+    Array.prototype.forEach.call(node.querySelectorAll('[data-edit]'), function (n) {
+      var names = (S.editing && S.editing[n.getAttribute('data-edit')]) || [];
+      if (names.length) {
+        n.classList.add('cell-editing');
+        n.setAttribute('title', names.join('・') + 'さんが入力中');
+      } else {
+        n.classList.remove('cell-editing');
+        n.removeAttribute('title');
+      }
+    });
   }
 
   function paintItem(itemId, node) {
     if (!itemId) return;
     node = node || root.querySelector('[data-item="' + itemId + '"]');
     if (!node) return;
-    paintOthers(itemId, node);
+    var it = itemById(itemId);
+    // 自分が打っている最中は作り直さない（カーソルが飛ぶため）
+    if (it && !node.contains(document.activeElement)) {
+      var holder = node.querySelector('.ak-mine-body');
+      if (holder) { clear(holder); holder.appendChild(inputNode(it)); }
+      var states = node.querySelector('.ak-states');
+      if (states) {
+        var st = theBox(itemId).state;
+        Array.prototype.forEach.call(states.children, function (b2, idx) {
+          b2.setAttribute('aria-pressed', STATES[idx].k === st ? 'true' : 'false');
+        });
+      }
+    }
+    paintOld(itemId, node);
     paintFoot(itemId, node);
-    // 全員ぶんをまとめた状態を、行の色に出す
+    // 枠の状態を、行の色に出す
     var agg = aggState(itemId);
     node.classList.toggle('agg-ng', agg === 'ng');
     node.classList.toggle('agg-hold', agg === 'hold');
+    paintCellEditing(node);
   }
 
   // ほかの人の「昨日動いた／今日やる／詰まっている」
@@ -1060,6 +1147,7 @@
 
   function paintEditing() {
     ((S.board && S.board.items) || []).forEach(function (i) { paintFoot(i.id); });
+    paintCellEditing();
   }
 
   function paintWho() {
@@ -1084,12 +1172,9 @@
   function paintCounts() {
     if (!S.nodes || !S.board) return;
     var items = S.board.items || [];
-    var mine = items.filter(function (i) {
-      var e = myEntry(i.id);
-      return e.state !== 'todo' || (e.memo || '') !== '';
-    }).length;
+    var mine = items.filter(isFilled).length;
     var ng = items.filter(function (i) { return aggState(i.id) === 'ng'; }).length;
-    S.nodes.done.textContent = 'あなたの入力 ' + mine + ' / ' + items.length + (ng ? '　要対応 ' + ng : '');
+    S.nodes.done.textContent = '入力 ' + mine + ' / ' + items.length + (ng ? '　要対応 ' + ng : '');
     S.nodes.done.className = 'ak-pill' + (ng ? ' bad' : items.length && mine === items.length ? ' ok' : '');
     S.nodes.bar.style.width = items.length ? Math.round((mine / items.length) * 100) + '%' : '0';
 
@@ -1097,7 +1182,7 @@
       var n = root.querySelector('[data-seccount="' + s.id + '"]');
       if (!n) return;
       var its = itemsOfSection(s.id);
-      var done = its.filter(function (i) { return aggState(i.id) !== 'todo'; }).length;
+      var done = its.filter(isFilled).length;
       n.textContent = done + ' / ' + its.length;
       n.className = 'ak-pill' + (its.length && done === its.length ? ' ok' : '');
     });
@@ -1105,7 +1190,7 @@
       var n = root.querySelector('[data-grpcount="' + g.id + '"]');
       if (!n) return;
       var its = itemsOf(g.id);
-      var done = its.filter(function (i) { return aggState(i.id) !== 'todo'; }).length;
+      var done = its.filter(isFilled).length;
       var bad = its.filter(function (i) { return aggState(i.id) === 'ng'; }).length;
       n.textContent = done + ' / ' + its.length + (bad ? '　要対応 ' + bad : '');
       n.className = 'ak-pill sm' + (bad ? ' bad' : its.length && done === its.length ? ' ok' : '');

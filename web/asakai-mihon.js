@@ -48,7 +48,7 @@
     { id: 'i104', group_id: 'g102', label: '変更届の期限が「要設定」のまま残っていないか', hint: '例：サービス提供責任者の変更／運営規程の変更', kind: 'check', cols: '', alert: false, sort_order: 1, active: true, used: 0 },
     { id: 'i107', group_id: 'g102', label: '直営店の変更届が今どうなっているか', hint: '例：代行するぶんも直営のぶんも、ここに店を選んで手で書く', kind: 'store', cols: '', alert: false, sort_order: 2, active: true, used: 0 },
     { id: 'i199', group_id: 'g199', label: 'その他 確認事項', hint: '例：この項目に入らない気づき・相談', kind: 'text', cols: '', alert: false, sort_order: 1, active: true, used: 0 },
-    { id: 'i206', group_id: 'g201', label: '加盟の状況（法人 × 何加盟 × 状態）', hint: '例：状態は「予定」「確定」「そうじゃない」から選ぶ。確定しているものは契約日を入れる', kind: 'table', cols: '法人,加盟数,状態,契約日', alert: true, sort_order: 1, active: true, used: 0 },
+    { id: 'i206', group_id: 'g201', label: '加盟の状況（法人 × 何加盟 × フェーズ）', hint: '例：フェーズ1「この契約内容で大丈夫ですか」を確認してもらう → 2 契約日を確認 → 3 期限を決めて請求書を出す → 4 入金', kind: 'table', cols: '法人,加盟数,フェーズ=予定/フェーズ1 契約内容の確認/フェーズ2 契約日の確認/フェーズ3 請求書の発行（期限つき）/フェーズ4 入金/見送り,契約日', alert: true, sort_order: 1, active: true, used: 0 },
     { id: 'i201', group_id: 'g201', label: '契約種別が入っているか（通常／ライセンス）', hint: '空のままだと、店が見つからないときに「通常」で計算される', kind: 'check', cols: '', alert: true, sort_order: 3, active: true, used: 9 },
     { id: 'i213', group_id: 'g202', label: '未請求（依頼が来ていて、請求書がまだ作れていないもの）', hint: '例：10時のチャット確認が終わってから書いて、タスクを確定させる', kind: 'table', cols: '区分,相手,中身,金額', alert: true, sort_order: 3, active: true, used: 1 },
     { id: 'i221', group_id: 'g203', label: '未入金の一覧（区分ごと）', hint: '例：区分はロイヤリティ・備品／Web広告／加盟金／その他', kind: 'table', cols: '区分,相手,金額,期日', alert: true, sort_order: 1, active: true, used: 3 },
@@ -74,13 +74,30 @@
 
   var store = {
     // ★同じサブ項目に、別の人が別のことを書いている（上書きされないことを見る）
+    // ★みんなで書く枠（日×サブ項目で1つ。全員が同じものを直す）
+    shared: [
+      { item_id: 'i206', state: 'ok', member_id: 'm2', updated_at: ago(8), memo: JSON.stringify({ rows: [
+        { id: 'rA1', c: ['あおぞら合同会社', '2', 'フェーズ2 契約日の確認', ''] },
+        { id: 'rA2', c: ['みどり株式会社', '1', 'フェーズ3 請求書の発行（期限つき）', '2027-01-05'] }
+      ] }) },
+      { item_id: 'i213', state: 'ng', member_id: 'm3', updated_at: ago(6), memo: JSON.stringify({ rows: [
+        { id: 'rB1', c: ['Web広告', 'あおぞら合同会社', '11月ぶん', '88,000'] },
+        { id: 'rB2', c: ['加盟金', 'みどり株式会社', '2回目', '1,100,000'] }
+      ] }) },
+      { item_id: 'i307', state: 'ok', member_id: 'm2', updated_at: ago(8), memo: JSON.stringify({ rows: [
+        { id: 'rC1', c: ['あおぞら合同会社', '求人媒体A', 'オン'] },
+        { id: 'rC2', c: ['あおぞら合同会社', 'SNS広告', 'オフ'] },
+        { id: 'rC3', c: ['みどり株式会社', '求人媒体A', 'オン'] }
+      ] }) },
+      { item_id: 'i201', state: 'ok', member_id: 'm2', updated_at: ago(30), memo: '' },
+      { item_id: 'i101', state: 'hold', member_id: 'm3', updated_at: ago(20),
+        memo: JSON.stringify({ store: 'st1', label: 'さくら店（あおぞら合同会社）', when: '2027-01', note: '人員配置の表がまだ' }) }
+    ],
+    // 人ごとに分かれていたころの入力（2026-12-17まで）。読むだけで、枠へ取り込める
     entries: [
-      { item_id: 'i213', member_id: 'm2', state: 'ng', memo: JSON.stringify([['Web広告', 'あおぞら合同会社', '11月ぶん', '88,000']]), updated_at: ago(12) },
-      { item_id: 'i213', member_id: 'm3', state: 'hold', memo: JSON.stringify([['加盟金', 'みどり株式会社', '2回目', '1,100,000']]), updated_at: ago(6) },
-      { item_id: 'i307', member_id: 'm2', state: 'ok', memo: JSON.stringify([['あおぞら合同会社', '求人媒体A', 'オン'], ['あおぞら合同会社', 'SNS広告', 'オフ'], ['みどり株式会社', '求人媒体A', 'オン']]), updated_at: ago(8) },
-      { item_id: 'i201', member_id: 'm2', state: 'ok', memo: '', updated_at: ago(30) },
-      { item_id: 'i101', member_id: 'm1', state: 'ok', memo: JSON.stringify({ store: 'st2', label: 'こもれび店（みどり株式会社）', when: '', note: '障害は提出まで終わった' }), updated_at: ago(45) },
-      { item_id: 'i101', member_id: 'm3', state: 'hold', memo: JSON.stringify({ store: 'st1', label: 'さくら店（あおぞら合同会社）', when: '2027-01', note: '人員配置の表がまだ' }), updated_at: ago(20) }
+      { item_id: 'i101', member_id: 'm2', state: 'ok',
+        memo: JSON.stringify({ store: 'st2', label: 'こもれび店（みどり株式会社）', when: '', note: '障害は提出まで終わった' }),
+        updated_at: ago(45) }
     ],
     notes: [
       { section_id: 's1', member_id: 'm1', yday: '1件が提出まで進んだ', today: '残り1件の書類を見る', block: '', updated_at: ago(40) },
@@ -120,13 +137,14 @@
               me: { member_id: 'm1', is_admin: true },
               members: members, day: store.day,
               sections: sections, groups: groups, items: items,
+              shared: JSON.parse(JSON.stringify(store.shared)),
               entries: JSON.parse(JSON.stringify(store.entries)),
               notes: JSON.parse(JSON.stringify(store.notes)),
               prev_notes: JSON.parse(JSON.stringify(store.prevNotes)),
               feedback: JSON.parse(JSON.stringify(store.feedback)),
               carry: [
                 { item_id: 'i102', member_id: 'm2', state: 'ng', memo: '締め日が今週の金曜', d: PREV },
-                { item_id: 'i221', member_id: 'm3', state: 'hold', memo: '1件だけ返事待ち', d: PREV }
+                { item_id: 'i221', member_id: 'm3', state: 'hold', memo: JSON.stringify({ rows: [{ id: 'rZ1', c: ['Web広告', 'あおぞら合同会社', '88,000', '12/25'] }] }), d: PREV }
               ]
             } });
           }
@@ -135,16 +153,30 @@
           }
           if (fn === 'api_asakai_set') {
             var hit = null;
-            store.entries.forEach(function (e) { if (e.item_id === p.item_id && e.member_id === 'm1') hit = e; });
-            if (p.state === 'todo' && !p.memo) {
-              store.entries = store.entries.filter(function (e) { return !(e.item_id === p.item_id && e.member_id === 'm1'); });
-              console.log('[stub] set(消す) ' + p.item_id);
-              return Promise.resolve({ data: { ok: true, cleared: true } });
-            }
-            if (!hit) { hit = { item_id: p.item_id, member_id: 'm1' }; store.entries.push(hit); }
-            hit.state = p.state; hit.memo = p.memo; hit.updated_at = new Date().toISOString();
-            console.log('[stub] set ' + p.item_id + ' ' + p.state + ' ' + JSON.stringify(p.memo));
+            store.shared.forEach(function (e) { if (e.item_id === p.item_id) hit = e; });
+            if (!hit) { hit = { item_id: p.item_id, state: 'todo', memo: '' }; store.shared.push(hit); }
+            if (p.state !== undefined) hit.state = p.state;
+            if (p.memo !== undefined) hit.memo = p.memo;
+            hit.member_id = 'm1'; hit.updated_at = new Date().toISOString();
+            console.log('[stub] set ' + p.item_id + ' ' + hit.state + ' ' + JSON.stringify(hit.memo));
             return Promise.resolve({ data: { ok: true } });
+          }
+          if (fn === 'api_asakai_row') {
+            var box = null;
+            store.shared.forEach(function (e) { if (e.item_id === p.item_id) box = e; });
+            if (!box) { box = { item_id: p.item_id, state: 'todo', memo: '' }; store.shared.push(box); }
+            var obj = { rows: [] };
+            try { var j = JSON.parse(box.memo || '{}'); if (j && j.rows) obj = j; } catch (e2) { obj = { rows: [] }; }
+            obj.rows = (obj.rows || []).filter(function (r) { return !(p.op === 'del' && r.id === p.row_id); });
+            if (p.op !== 'del') {
+              var found = false;
+              obj.rows.forEach(function (r) { if (r.id === p.row_id) { r.c = p.cells; found = true; } });
+              if (!found) obj.rows.push({ id: p.row_id, c: p.cells });
+            }
+            box.memo = JSON.stringify(obj);
+            box.member_id = 'm1'; box.updated_at = new Date().toISOString();
+            console.log('[stub] row ' + p.item_id + ' ' + p.row_id + ' ' + (p.op === 'del' ? '消す' : JSON.stringify(p.cells)));
+            return Promise.resolve({ data: { ok: true, memo: box.memo } });
           }
           if (fn === 'api_asakai_note') { console.log('[stub] note ' + p.section_id); return Promise.resolve({ data: { ok: true } }); }
           if (fn === 'api_asakai_feedback') {
@@ -184,8 +216,8 @@
             presenceState: function () {
               return {
                 m1: [{ name: 'わたし', editing: (window.__track || {}).editing || '' }],
-                m2: [{ name: 'たろう', editing: 'i201' }],
-                m3: [{ name: 'じろう', editing: '' }]
+                m2: [{ name: 'たろう', editing: 'i206#rA1#2' }],
+                m3: [{ name: 'じろう', editing: 'i101#メモ' }]
               };
             }
           };
