@@ -24,5 +24,6 @@ select t.d, t.item_id, t.state, t.memo, t.member_id, t.updated_at, t.updated_by
 from public._ak_tmp t
 on conflict (d, item_id) do nothing;
 
--- 下書きの表はもう要らない。本番にはまだ残っているので、いつか落とす：
---   drop table if exists public._ak_tmp;
+-- 下書きはここで落とす（中身は asakai_shared に入れ済み。元の入力も asakai_entries と
+-- asakai_entries_person に残っているので、消えて困るものは無い）
+drop table if exists public._ak_tmp;

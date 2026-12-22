@@ -1,10 +1,15 @@
 -- 朝会 v5 その2：人ごとに分かれていた入力を、1つの枠ぶんにまとめた下書きを作る
 -- 表の項目は全員の行をつなげ、それ以外は新しいものを土台に、ほかの人の書いた中身を後ろへつなげる
--- （この下書きは その3 で asakai_shared に入れたあと、手で落とす）
+-- （この下書きは その3 の最後に落とす）
 create table public._ak_tmp as
 select distinct on (e.d, e.item_id) e.*
 from public.asakai_entries e
 order by e.d, e.item_id, e.updated_at desc;
+
+-- 🔴 public に作った表は、既定で anon / authenticated から読める。
+--    下書きでも朝会の中身が入るので、作ったその場で閉じる
+alter table public._ak_tmp enable row level security;
+revoke all on table public._ak_tmp from anon, authenticated;
 
 update public._ak_tmp t
 set memo = (
