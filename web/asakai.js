@@ -1067,11 +1067,11 @@
     var p = prevOf(itemId);
     if (!p) return;
     var it = itemById(itemId);
-    var same = (theBox(itemId).memo || '') === (p.memo || '');
+    // 前回と中身が同じなら出さない（同じものを2つ並べない。直すと、変わる前の中身がここに出る）
+    if ((theBox(itemId).memo || '') === (p.memo || '')) return;
     box.appendChild(el('div', { class: 'ak-prevbox-head' }, [
       el('span', { text: '前回' + (S.board.carry_d ? ' ' + dayLabel(S.board.carry_d) : '') + ' に書いたこと' }),
       p.state !== 'todo' ? el('span', { class: 'ak-other-st s-' + p.state, text: stateText(p.state) }) : null,
-      same ? el('span', { class: 'ak-prevbox-same', text: 'まだ同じ中身です' }) : null,
     ]));
     var v = roView(it, p.memo);
     if (v) box.appendChild(el('div', { class: 'ak-prevbox-body' }, [v]));

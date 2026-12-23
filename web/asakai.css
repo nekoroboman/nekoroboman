@@ -301,7 +301,6 @@ select.ak-tbl-cell:focus { border-color: var(--primary); outline: none; }
 .ak-prevbox:empty { display: none; }
 .ak-prevbox-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   font-size: 11px; font-weight: 700; color: var(--muted); }
-.ak-prevbox-same { font-weight: 400; color: var(--orange); }
 .ak-prevbox-body { margin-top: 4px; font-size: 12px; line-height: 1.7; }
 .ak-prevbox .ak-tbl.ro .ak-tbl-cell { border-bottom-color: var(--line); }
 
