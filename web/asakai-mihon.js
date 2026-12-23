@@ -90,8 +90,23 @@
         { id: 'rC3', c: ['みどり株式会社', '求人媒体A', 'オン'] }
       ] }) },
       { item_id: 'i201', state: 'ok', member_id: 'm2', updated_at: ago(30), memo: '' },
-      { item_id: 'i101', state: 'hold', member_id: 'm3', updated_at: ago(20),
-        memo: JSON.stringify({ store: 'st1', label: 'さくら店（あおぞら合同会社）', when: '2027-01', note: '人員配置の表がまだ' }) }
+      { item_id: 'i101', state: 'hold', member_id: 'm3', updated_at: ago(20), memo: JSON.stringify({ rows: [
+        { id: 'rS1', c: ['さくら店（あおぞら合同会社）', '2027-01', '人員配置の表がまだ'] },
+        { id: 'rS2', c: ['こもれび店（みどり株式会社）', '', '障害は提出まで終わった'] },
+        { id: 'rS3', c: ['ひなた店（ひかり合同会社）', '2027-02', '事前協議はこれから'] }
+      ] }) }
+    ],
+    // 前回（見本では前の平日）に書かれていたこと。きょうのぶんと見くらべる
+    prevShared: [
+      { item_id: 'i101', state: 'ng', member_id: 'm2', updated_at: ago(1500), memo: JSON.stringify({ rows: [
+        { id: 'rP1', c: ['さくら店（あおぞら合同会社）', '2027-01', '書類づくり中'] },
+        { id: 'rP2', c: ['こもれび店（みどり株式会社）', '', '補正の返事待ち'] }
+      ] }) },
+      { item_id: 'i206', state: 'ok', member_id: 'm2', updated_at: ago(1500), memo: JSON.stringify({ rows: [
+        { id: 'rQ1', c: ['あおぞら合同会社', '2', 'フェーズ1 契約内容の確認', ''] },
+        { id: 'rQ2', c: ['みどり株式会社', '1', 'フェーズ3 請求書の発行（期限つき）', '2027-01-05'] }
+      ] }) },
+      { item_id: 'i301', state: 'todo', member_id: 'm3', updated_at: ago(1500), memo: '消化 12万／残 8万' }
     ],
     // 人ごとに分かれていたころの入力（2026-12-17まで）。読むだけで、枠へ取り込める
     entries: [
@@ -138,6 +153,7 @@
               members: members, day: store.day,
               sections: sections, groups: groups, items: items,
               shared: JSON.parse(JSON.stringify(store.shared)),
+              prev_shared: JSON.parse(JSON.stringify(store.prevShared)),
               entries: JSON.parse(JSON.stringify(store.entries)),
               notes: JSON.parse(JSON.stringify(store.notes)),
               prev_notes: JSON.parse(JSON.stringify(store.prevNotes)),

@@ -739,7 +739,7 @@
     return null;
   }
 
-  /* --- 表（行を足せる小さな表。行ごとに id を持つので、2人が別の行を直しても消えない） --- */
+  /* --- 行を足せる表（行ごとに id を持つので、2人が別の行を直しても消えない） --- */
 
   // 列は「名前」か「名前=選び1/選び2/…」。= を書くとその列はプルダウンになる
   function colsOf(i) {
@@ -760,69 +760,135 @@
     return out.length ? out : [{ name: '中身', opts: null }];
   }
 
+  // 「店を選ぶ」も行を足せる表。1行が1店なので、何店でも入れられる
+  function storeCols() {
+    return [
+      { name: '店', opts: null, store: true },
+      { name: 'いつまでに', opts: null, month: true },
+      { name: '今の状況', opts: null },
+    ];
+  }
+  function colsFor(i) { return i.kind === 'store' ? storeCols() : colsOf(i); }
+
   function newRowId() { return 'r' + Math.random().toString(36).slice(2, 10); }
   function fillCells(a, n) {
     var o = [];
     for (var k = 0; k < n; k++) o.push(a && a[k] !== null && a[k] !== undefined ? String(a[k]) : '');
     return o;
   }
-  function parseRows(i, memo) {
-    var n = colsOf(i).length, out = [], j = null;
+  function parseRows(memo, n) {
+    var out = [], j = null;
     try { j = JSON.parse(memo || ''); } catch (e) { j = null; }
-    var arr = null;
-    if (j && Object.prototype.toString.call(j) === '[object Array]') arr = j;                 // 古い形
-    else if (j && Object.prototype.toString.call(j.rows) === '[object Array]') arr = j.rows;  // いまの形
-    else if (memo) return [{ id: newRowId(), c: fillCells([memo], n) }];                      // 文で書いてあったもの
-    (arr || []).forEach(function (r) {
-      if (Object.prototype.toString.call(r) === '[object Array]') out.push({ id: newRowId(), c: fillCells(r, n) });
-      else if (r && r.c) out.push({ id: r.id || newRowId(), c: fillCells(r.c, n) });
-    });
+
+    if (j && Object.prototype.toString.call(j) === '[object Array]') {          // いちばん古い形
+      j.forEach(function (r) { out.push({ id: newRowId(), c: fillCells(r, n) }); });
+      return out;
+    }
+    if (j && Object.prototype.toString.call(j.rows) === '[object Array]') {      // いまの形
+      j.rows.forEach(function (r) {
+        if (Object.prototype.toString.call(r) === '[object Array]') out.push({ id: newRowId(), c: fillCells(r, n) });
+        else if (r && r.c) out.push({ id: r.id || newRowId(), c: fillCells(r.c, n) });
+      });
+      return out;
+    }
+    // 1店だけだったころの「店を選ぶ」の形。1つの欄に何店ぶんも書いてあったら、行に分ける
+    if (j && typeof j === 'object' && (j.label !== undefined || j.note !== undefined || j.when !== undefined)) {
+      var note = String(j.note || '');
+      var lines = note.split('\n');
+      if (lines.length > 1) {
+        lines.forEach(function (ln) {
+          if (ln.replace(/^\s+|\s+$/g, '') === '') return;
+          out.push({ id: newRowId(), c: fillCells(['', '', ln], n) });
+        });
+        if (out.length) {
+          if (j.label || j.when) out[0].c = fillCells([j.label || '', j.when || '', out[0].c[2]], n);
+          return out;
+        }
+      }
+      return [{ id: newRowId(), c: fillCells([j.label || '', j.when || '', note], n) }];
+    }
+    if (memo) return [{ id: newRowId(), c: fillCells([memo], n) }];               // 文で書いてあったもの
     return out;
   }
 
   // 中身を、どの型でも読める1行の文にする
   function memoPlain(it, memo) {
     if (!memo) return '';
-    if (it && it.kind === 'table') {
-      return parseRows(it, memo).map(function (r) { return r.c.join(' / '); }).join('　｜　');
-    }
-    if (it && it.kind === 'store') {
-      var v = parseStore(memo), p = [];
-      if (v.label) p.push(v.label);
-      if (v.when) p.push(v.when + ' まで');
-      if (v.note) p.push(v.note);
-      return p.join('　｜　');
+    if (it && (it.kind === 'table' || it.kind === 'store')) {
+      var n = colsFor(it).length;
+      var out = [];
+      parseRows(memo, n).forEach(function (r) {
+        var t = r.c.filter(function (x) { return x !== ''; }).join(' / ');
+        if (t) out.push(t);
+      });
+      return out.join('　｜　');
     }
     return memo;
   }
 
-  function tableNode(i, box) {
-    var cols = colsOf(i);
-    var rows = parseRows(i, box.memo);
+  // 読むだけの表（前回書いたこと・持ち越しで使う）
+  function roView(it, memo) {
+    if (!memo) return null;
+    if (it && (it.kind === 'table' || it.kind === 'store')) {
+      var cols = colsFor(it);
+      var rows = parseRows(memo, cols.length);
+      if (!rows.length) return null;
+      var kids = [el('div', { class: 'ak-tbl-row head' }, cols.map(function (c) {
+        return el('div', { class: 'ak-tbl-cell', text: c.name });
+      }))];
+      rows.forEach(function (r) {
+        kids.push(el('div', { class: 'ak-tbl-row' }, r.c.map(function (c) {
+          return el('div', { class: 'ak-tbl-cell', text: c });
+        })));
+      });
+      return el('div', { class: 'ak-tbl ro' }, kids);
+    }
+    return el('span', { class: 'ak-other-memo', text: memo });
+  }
+
+  function rowsNode(i, box, cols, withSync) {
+    var rows = parseRows(box.memo, cols.length);
     var body = el('div', { class: 'ak-tbl-body' });
 
     function rowNode(r) {
-      var node = el('div', { class: 'ak-tbl-row', 'data-row': r.id });
+      var line = el('div', { class: 'ak-tbl-row', 'data-row': r.id });
+      var sync = withSync ? el('div', { class: 'ak-sync' }) : null;
+      var wrap = el('div', { class: 'ak-rowwrap' }, [line, sync]);
+
       function save(del) {
         var vals = [];
-        Array.prototype.forEach.call(node.querySelectorAll('[data-cell]'), function (n) { vals.push(n.value); });
+        Array.prototype.forEach.call(line.querySelectorAll('[data-cell]'), function (n) { vals.push(n.value); });
         if (!del && vals.join('\u0000') === (r.c || []).join('\u0000')) return;
         r.c = vals;
         setRow(i.id, r.id, vals, !!del);
       }
+
       cols.forEach(function (c, k) {
         var key = i.id + '#' + r.id + '#' + k;
         var n;
         if (c.opts) {
           var opts = c.opts.slice();
-          // 前に入っていた値が選びの中に無くても消さない
-          if (r.c[k] && opts.indexOf(r.c[k]) < 0) opts.unshift(r.c[k]);
+          if (r.c[k] && opts.indexOf(r.c[k]) < 0) opts.unshift(r.c[k]);   // 前に入っていた値も消さない
           n = el('select', { class: 'ak-tbl-cell', 'data-cell': k, 'data-edit': key },
             [el('option', { value: '', text: '― ' + c.name + ' ―' })].concat(opts.map(function (o) {
               return el('option', { value: o, text: o });
             })));
           n.value = r.c[k] || '';
           n.addEventListener('change', function () { save(false); });
+        } else if (c.month) {
+          n = el('input', { type: 'month', class: 'ak-tbl-cell ak-when', 'data-cell': k, 'data-edit': key, title: c.name });
+          n.value = r.c[k] || '';
+          n.addEventListener('change', function () { save(false); });
+        } else if (c.store) {
+          n = el('input', {
+            class: 'ak-tbl-cell ak-store-pick', list: 'ak-stores', 'data-cell': k, 'data-edit': key,
+            placeholder: '店の名前を打つと出てきます', value: r.c[k] || '',
+          });
+          n.addEventListener('input', function () {
+            if (sync) sync.textContent = syncText(n.value);
+            saveSoon('row:' + r.id, 700, function () { save(false); });
+          });
+          n.addEventListener('change', function () { if (sync) sync.textContent = syncText(n.value); save(false); });
         } else {
           n = el('input', {
             class: 'ak-tbl-cell', 'data-cell': k, 'data-edit': key,
@@ -832,16 +898,19 @@
         }
         n.addEventListener('focus', function () { trackEditing(key); });
         n.addEventListener('blur', function () { trackEditing(''); save(false); });
-        node.appendChild(n);
+        line.appendChild(n);
       });
-      node.appendChild(el('button', {
+
+      line.appendChild(el('button', {
         class: 'ak-tbl-del', text: '×', title: 'この行を消す',
         onclick: function () {
-          if (node.parentNode) node.parentNode.removeChild(node);
+          if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
           setRow(i.id, r.id, [], true);
         },
       }));
-      return node;
+
+      if (sync) sync.textContent = syncText(r.c[0] || '');
+      return wrap;
     }
 
     rows.forEach(function (r) { body.appendChild(rowNode(r)); });
@@ -852,19 +921,19 @@
       }).concat([el('div', { class: 'ak-tbl-del' })])),
       body,
       el('button', {
-        class: 'btn text sm ak-tbl-add', text: '＋ 行を足す',
+        class: 'btn text sm ak-tbl-add', text: withSync ? '＋ 店を足す' : '＋ 行を足す',
         onclick: function () {
           var r = { id: newRowId(), c: cols.map(function () { return ''; }) };
-          var n = rowNode(r);
-          body.appendChild(n);
-          var f = n.querySelector('[data-cell]');
+          var w = rowNode(r);
+          body.appendChild(w);
+          var f = w.querySelector('[data-cell]');
           if (f) f.focus();
         },
       }),
     ]);
   }
 
-  /* --- 店を選ぶ（加盟店・直営の一覧から。出ていない日付は手で書く） --- */
+  /* --- 店の一覧（加盟店・直営。入っている日付は読むだけで出す） --- */
 
   function storeLabelOf(st) {
     return st.name + (st.company ? '（' + st.company + '）' : '') + (st.direct ? ' ［直営］' : '');
@@ -882,10 +951,11 @@
     return p.length === 3 ? (Number(p[1]) + '/' + Number(p[2])) : String(iso);
   }
   function syncText(txt) {
+    if (!txt) return '';
     var st = storeByLabel(txt);
-    if (!st) return txt ? '同期：この名前の店は一覧にありません。下に手で書いてください' : '同期：店を選ぶと、入っている日付が出ます';
+    if (!st) return '同期：この名前の店は一覧にありません。日付は右の欄と「今の状況」に手で書いてください';
     var ds = st.desig || [];
-    if (!ds.length) return '同期：この店の指定の予定は入っていません。下に手で書いてください';
+    if (!ds.length) return '同期：この店の指定の予定は入っていません。手で書いてください';
     var out = [];
     ds.slice(0, 3).forEach(function (d) {
       var p = [];
@@ -897,14 +967,6 @@
     });
     return '同期：' + out.join('　／　');
   }
-  function parseStore(memo) {
-    var v = null;
-    try { v = JSON.parse(memo || '{}'); } catch (e) { v = null; }
-    if (!v || typeof v !== 'object' || Object.prototype.toString.call(v) === '[object Array]') {
-      v = { label: '', when: '', note: String(memo || '') };
-    }
-    return { label: v.label || '', store: v.store || '', when: v.when || '', note: v.note || '' };
-  }
 
   function storeDatalist() {
     var dl = document.getElementById('ak-stores');
@@ -913,56 +975,6 @@
       return el('option', { value: storeLabelOf(st) });
     }));
     document.body.appendChild(dl);
-  }
-
-  function storeNode(i, box) {
-    var v = parseStore(box.memo);
-
-    var pick = el('input', {
-      class: 'ak-store-pick', list: 'ak-stores', 'data-edit': i.id + '#店',
-      placeholder: '店の名前を打つと出てきます（直営も出ます）',
-    });
-    pick.value = v.label;
-    var sync = el('div', { class: 'ak-sync', text: syncText(v.label) });
-    var when = el('input', { type: 'month', class: 'ak-when', 'data-edit': i.id + '#いつまでに', title: 'いつまでに（年月）' });
-    when.value = v.when;
-    var note = el('textarea', {
-      class: 'ak-memo text-kind', rows: '2', 'data-edit': i.id + '#メモ',
-      placeholder: '出ていない日付や、今どうなっているかを手で書く',
-    });
-    note.value = v.note;
-
-    function save() {
-      var st = storeByLabel(pick.value);
-      var out = {
-        store: st ? st.id : '', label: String(pick.value || '').replace(/^\s+|\s+$/g, ''),
-        when: when.value, note: note.value,
-      };
-      var empty = !out.label && !out.when && !out.note;
-      setEntry(i.id, { memo: empty ? '' : JSON.stringify(out) });
-    }
-
-    [pick, when, note].forEach(function (n) {
-      n.addEventListener('focus', function () { trackEditing(n.getAttribute('data-edit')); });
-      n.addEventListener('blur', function () { trackEditing(''); save(); });
-    });
-    pick.addEventListener('input', function () {
-      sync.textContent = syncText(pick.value);
-      saveSoon('memo:' + i.id, 700, save);
-    });
-    pick.addEventListener('change', function () { sync.textContent = syncText(pick.value); save(); });
-    when.addEventListener('change', save);
-    note.addEventListener('input', function () { saveSoon('memo:' + i.id, 700, save); });
-
-    return el('div', { class: 'ak-store' }, [
-      el('div', { class: 'ak-store-row' }, [
-        pick,
-        el('span', { class: 'ak-when-lab', text: 'いつまでに' }),
-        when,
-      ]),
-      sync,
-      note,
-    ]);
   }
 
   function plainNode(i, box) {
@@ -983,8 +995,9 @@
 
   function inputNode(i) {
     var box = theBox(i.id);
-    return i.kind === 'table' ? tableNode(i, box)
-      : i.kind === 'store' ? storeNode(i, box) : plainNode(i, box);
+    return (i.kind === 'table' || i.kind === 'store')
+      ? rowsNode(i, box, colsFor(i), i.kind === 'store')
+      : plainNode(i, box);
   }
 
   /* --- 「誰が」と「何を書いたか」を線で分けて出す（報告とフィードバックで使う） --- */
@@ -1000,6 +1013,13 @@
   }
 
   /* --- サブ項目 --- */
+
+  // 前回（中身のあった直近の日）に、この項目へ書かれていたこと
+  function prevOf(itemId) {
+    var list = (S.board && S.board.prev_shared) || [];
+    for (var k = 0; k < list.length; k++) if (list[k].item_id === itemId) return list[k];
+    return null;
+  }
 
   function itemNode(i) {
     var states = el('div', { class: 'ak-states' }, STATES.map(function (st) {
@@ -1023,6 +1043,7 @@
         ]),
         states,
       ]),
+      el('div', { class: 'ak-prevbox', 'data-prev': i.id }),
       el('div', { class: 'ak-mine' }, [
         el('div', { class: 'ak-mine-who', text: 'みんなで書く欄' }),
         el('div', { class: 'ak-mine-body' }),
@@ -1035,6 +1056,26 @@
   }
 
   /* ---------------- 部分の塗り替え ---------------- */
+
+  // 前回書いたこと（読むだけ）。きょうの中身と見くらべて、進んだところを報告する
+  function paintPrev(itemId, node) {
+    node = node || root.querySelector('[data-item="' + itemId + '"]');
+    if (!node) return;
+    var box = node.querySelector('.ak-prevbox');
+    if (!box) return;
+    clear(box);
+    var p = prevOf(itemId);
+    if (!p) return;
+    var it = itemById(itemId);
+    var same = (theBox(itemId).memo || '') === (p.memo || '');
+    box.appendChild(el('div', { class: 'ak-prevbox-head' }, [
+      el('span', { text: '前回' + (S.board.carry_d ? ' ' + dayLabel(S.board.carry_d) : '') + ' に書いたこと' }),
+      p.state !== 'todo' ? el('span', { class: 'ak-other-st s-' + p.state, text: stateText(p.state) }) : null,
+      same ? el('span', { class: 'ak-prevbox-same', text: 'まだ同じ中身です' }) : null,
+    ]));
+    var v = roView(it, p.memo);
+    if (v) box.appendChild(el('div', { class: 'ak-prevbox-body' }, [v]));
+  }
 
   // 人ごとに分かれていたころの入力（2026-12-17まで）。読むだけ・枠へ取り込める
   function paintOld(itemId, node) {
@@ -1055,12 +1096,10 @@
         t ? el('button', {
           class: 'btn text sm', text: '枠に取り込む',
           onclick: function () {
-            if (it && it.kind === 'table') {
-              parseRows(it, o.memo).forEach(function (r) { setRow(itemId, newRowId(), r.c, false); });
-            } else if (it && it.kind === 'store') {
-              var cur = parseStore(theBox(itemId).memo);
-              cur.note = (cur.note ? cur.note + ' ／ ' : '') + t;
-              setEntry(itemId, { memo: JSON.stringify(cur) });
+            if (it && (it.kind === 'table' || it.kind === 'store')) {
+              parseRows(o.memo, colsFor(it).length).forEach(function (r) {
+                setRow(itemId, newRowId(), r.c, false);
+              });
             } else {
               var m = theBox(itemId).memo || '';
               setEntry(itemId, { memo: (m ? m + ' ／ ' : '') + t });
@@ -1120,6 +1159,7 @@
         });
       }
     }
+    paintPrev(itemId, node);
     paintOld(itemId, node);
     paintFoot(itemId, node);
     // 枠の状態を、行の色に出す

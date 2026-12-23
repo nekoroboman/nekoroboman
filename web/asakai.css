@@ -293,3 +293,21 @@ select.ak-tbl-cell:focus { border-color: var(--primary); outline: none; }
 
 /* 人ごとに分かれていたころの入力（2026-12-17まで） */
 .ak-old-head { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* ===== 2026-12-23 追加：前回書いたこと・店を何件でも ===== */
+
+/* 前回書いたこと（読むだけ） */
+.ak-prevbox { background: var(--surface2); border-radius: 10px; padding: 7px 10px; }
+.ak-prevbox:empty { display: none; }
+.ak-prevbox-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 11px; font-weight: 700; color: var(--muted); }
+.ak-prevbox-same { font-weight: 400; color: var(--orange); }
+.ak-prevbox-body { margin-top: 4px; font-size: 12px; line-height: 1.7; }
+.ak-prevbox .ak-tbl.ro .ak-tbl-cell { border-bottom-color: var(--line); }
+
+/* 店の行（下に同期の1行がつく） */
+.ak-rowwrap { display: flex; flex-direction: column; gap: 2px; }
+.ak-rowwrap .ak-sync:empty { display: none; }
+.ak-rowwrap .ak-sync { margin-left: 2px; }
+input.ak-tbl-cell.ak-when { flex: 0 1 150px; }
+input.ak-tbl-cell.ak-store-pick { flex: 1 1 200px; }
